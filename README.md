@@ -11,6 +11,7 @@ A chess analytics platform that pulls games from chess.com and shows the pattern
 Chess.com gives you a win rate and a rating graph. ChessLens answers the questions behind them. Every page opens with the answer in one plain sentence, then the chart that backs it up.
 
 - **Overview** Current and peak rating per time control, win/draw/loss split, rating over time, streaks, results with white and black, and how often you lose on time
+- **My card** A shareable image of your year in chess: your piece (from the time control you play most) and nickname (from when you play), games, days played, longest streak, peak rating, favourite opening and a calendar. The same fields for every player, so cards can be compared
 - **Activity** A GitHub-style calendar of every day you played, games per day, week or month split by bullet, blitz and rapid, and the time controls you actually play
 - **Losing streaks** Whether losing three in a row makes you lose more
 - **When to play** Your week hour by hour, coloured by how much you play or how often you win, in your own time zone
@@ -141,19 +142,23 @@ chesslens/
 │   ├── db.py                       # DuckDB / MotherDuck connections
 │   ├── ingest.py                   # chess.com download, incremental by month
 │   ├── pipeline.py                 # Background sync jobs, dbt runs, model rebuild on deploy
-│   └── engine.py                   # Stockfish over UCI, move classification, accuracy
+│   ├── engine.py                   # Stockfish over UCI, move classification, accuracy
+│   ├── card.py                     # Year card numbers
+│   └── card_render.py              # Year card image (Pillow)
+├── assets/card/                    # Card font and piece shapes
 ├── dashboard/
 │   ├── app.py                      # Player from URL, sync status, navigation
 │   ├── data.py                     # Cached queries
 │   ├── ui.py                       # Theme, chart styling, phone layout
 │   ├── static/                     # Self-hosted Schibsted Grotesk
-│   └── views/                      # The eight pages
+│   └── views/                      # The nine pages
 ├── dbt_chesslens/
 │   ├── models/{bronze,silver,gold}/
 │   ├── models/schema.yml           # Docs and column tests
 │   └── tests/                      # Singular tests
 ├── ingestion/extract.py            # Command line entry point
 ├── orchestration/                  # Dagster assets and schedule
+├── tests/                          # Python tests (pytest)
 ├── .streamlit/config.toml          # Theme
 └── requirements.txt
 ```
@@ -170,8 +175,14 @@ chesslens/
 
 **On-demand Stockfish** - One engine process with a lock, capped at depth 16 or a quarter second per position, driven over plain UCI pipes so it runs the same on Windows, macOS and Linux. Results are cached per game for everyone.
 
+**One card for everyone** - The year card only uses numbers every player has, so no slot ever sits empty or changes meaning between players. It is drawn with Pillow, which needs no system libraries on Streamlit Cloud.
+
 **Facts, not predictions** - Every chart shows what happened in the player's own games. Comparisons only appear once there are enough games to mean something.
 
 ## Roadmap
 
 - **Fine-tuned chess coaching model** - Train on top player data to generate personalized recommendations
+
+## Credits
+
+Card font: Bricolage Grotesque, SIL Open Font License (assets/card/OFL.txt). Chess piece shapes by Colin M.L. Burnett, BSD licence.

@@ -247,6 +247,7 @@ if job and job.running:
 
 pages = [
     st.Page("views/1_Overview.py", title="Overview", icon=":material/dashboard:", default=True),
+    st.Page("views/9_Card.py", title="My card", icon=":material/style:", url_path="card"),
     st.Page("views/8_Activity.py", title="Activity", icon=":material/calendar_month:", url_path="activity"),
     st.Page("views/2_Tilt_Tracker.py", title="Losing streaks", icon=":material/trending_down:", url_path="streaks"),
     st.Page("views/3_When_To_Play.py", title="When to play", icon=":material/schedule:", url_path="when"),
