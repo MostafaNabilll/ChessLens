@@ -37,6 +37,20 @@ CSS = """
   .cl-strip-legend { font-size: 0.84rem; opacity: 0.72; margin-bottom: 0.5rem; }
   .cl-board svg { width: 100%; height: auto; display: block; }
   .cl-sum table, .cl-sum tr, .cl-sum td, .cl-sum th { border: none !important; background: transparent !important; }
+  /* Game review scoresheet */
+  .st-key-movelist { gap: 0 !important; }
+  .st-key-movelist [class*="st-key-mr"] { padding: 1px 4px; border-radius: 4px; flex-wrap: nowrap !important; }
+  .st-key-movelist > div:nth-child(even) [class*="st-key-mr"] { background: rgba(128,128,128,0.08); }
+  .st-key-movelist [data-testid="stElementContainer"] { margin: 0 !important; }
+  .st-key-movelist .stMarkdown p, .st-key-movelist .stMarkdown div { margin: 0 !important; }
+  .st-key-movelist button { min-height: 30px !important; padding: 2px 10px !important; justify-content: flex-start !important; }
+  .st-key-movelist button > div { justify-content: flex-start !important; width: 100%; }
+  .st-key-movelist button p { font-size: 0.95rem; }
+  .st-key-movelist [data-testid="stBaseButton-primary"] p,
+  .st-key-movelist [data-testid="stBaseButton-primary"] span { color: #ffffff !important; }
+  [class*="st-key-mistake-"] { flex-wrap: nowrap !important; }
+  [class*="st-key-mistake-"] > div:first-child { flex: 1 1 auto; min-width: 0; }
+  .st-key-board-nav { margin-top: 0.5rem; }
   @media (max-width: 640px) {
     .block-container { padding-left: 1rem; padding-right: 1rem; padding-top: 3.5rem; }
     .stMarkdown p.cl-answer { font-size: 1.45rem !important; }

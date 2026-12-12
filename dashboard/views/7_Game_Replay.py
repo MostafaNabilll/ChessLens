@@ -158,56 +158,7 @@ def badge(kind: str, size: int = 22) -> str:
             f'font-size:{int(size * 0.5)}px;line-height:1;flex:0 0 auto">{sym}</span>')
 
 
-# ---------------------------------------------------------------- you vs opponent
-marked = None
-if analysed:
-    mine, theirs = engine.summary(evals, me), engine.summary(evals, them)
-    rows = "".join(
-        f'<tr><td style="padding:5px 0;text-align:right;font-weight:600;width:22%">{mine[k]}</td>'
-        f'<td style="padding:5px 12px"><span style="display:flex;align-items:center;gap:8px;justify-content:center">'
-        f'{badge(k, 20)}<span>{MOVE_TYPES[k][2]}</span></span></td>'
-        f'<td style="padding:5px 0;text-align:left;font-weight:600;width:22%">{theirs[k]}</td></tr>'
-        for k in MOVE_TYPES
-    )
-    st.markdown(
-        f'<div class="cl-sum" style="max-width:440px;margin:0.5rem 0">'
-        f'<table style="width:100%;border-collapse:collapse;font-size:0.95rem">'
-        f'<tr><td style="text-align:right;opacity:.7;font-size:.85rem">You</td><td></td>'
-        f'<td style="text-align:left;opacity:.7;font-size:.85rem">Opponent</td></tr>'
-        f'<tr><td style="text-align:right;font-size:1.6rem;font-weight:650">{mine["accuracy"]:.0f}%</td>'
-        f'<td style="text-align:center;opacity:.7;font-size:.85rem">Accuracy</td>'
-        f'<td style="text-align:left;font-size:1.6rem;font-weight:650">{theirs["accuracy"]:.0f}%</td></tr>'
-        f'{rows}</table></div>',
-        unsafe_allow_html=True,
-    )
-
-    sign = 1 if me == "white" else -1
-    chances = [50.0] + [engine.win_chance(sign * e) for e in evals["eval_cp"]]
-    fig = go.Figure(go.Scatter(
-        x=list(range(total + 1)), y=chances, mode="lines", line=dict(color=ui.WIN, width=2),
-        fill="tozeroy", fillcolor="rgba(78,127,89,0.12)",
-        hovertemplate="After move %{x}: %{y:.0f}% winning chances<extra></extra>",
-    ))
-    marked = evals[(evals["ply"] % 2 == (1 if me == "white" else 0)) & evals["classification"].isin(BAD)]
-    if not marked.empty:
-        fig.add_trace(go.Scatter(
-            x=marked["ply"], y=[chances[p] for p in marked["ply"]], mode="markers",
-            marker=dict(size=10, color=[MOVE_TYPES[c][1] for c in marked["classification"]],
-                        line=dict(width=1.5, color="white")),
-            customdata=[[move_name(p), MOVE_TYPES[c][2]] for p, c in zip(marked["ply"], marked["classification"])],
-            hovertemplate="%{customdata[0]}: %{customdata[1]}<extra></extra>",
-        ))
-    ui.reference_line(fig, 50)
-    fig.add_vline(x=st.session_state.ply, line_color="rgba(128,128,128,0.6)", line_width=1)
-    ui.style(fig, height=190, y_title="Your winning chances")
-    fig.update_yaxes(range=[0, 100], ticksuffix="%")
-    fig.update_xaxes(title="Half-moves")
-    ui.show(fig)
-
-# ---------------------------------------------------------------- board
-board_col, side_col = st.columns([5, 4], gap="large")
-
-
+# ---------------------------------------------------------------- board helpers
 def square_xy(square: int, flipped: bool):
     file, rank = chess.square_file(square), chess.square_rank(square)
     col = 7 - file if flipped else file
@@ -256,11 +207,20 @@ def eval_text(cp: int) -> str:
     return f"{side} is better by {abs(cp) / 100:.1f}"
 
 
+def is_mine(p: int) -> bool:
+    return (p % 2 == 1) == (me == "white")
+
+
+marked = evals[evals["ply"].map(is_mine) & evals["classification"].isin(BAD)] if analysed else None
+ply = st.session_state.ply
+board_col, side_col = st.columns([5, 4], gap="large")
+
+# ---------------------------------------------------------------- left: board, controls, graph
 with board_col:
-    ply = st.session_state.ply
     flipped = me == "black"
     svg = board_svg(ply, flipped)
     cp = 0
+    bar = ""
     if analysed:
         cp = 0 if ply == 0 else int(evals.iloc[ply - 1]["eval_cp"])
         white_share = engine.win_chance(cp)
@@ -268,17 +228,13 @@ with board_col:
         top_pct = white_share if flipped else 100 - white_share
         bar = (f'<div style="flex:0 0 16px;align-self:stretch;display:flex;flex-direction:column;border-radius:3px;'
                f'overflow:hidden;border:1px solid rgba(128,128,128,0.35)" role="img" '
-               f'aria-label="Evaluation {eval_text(cp)}">'
+               f'aria-label="{eval_text(cp)}">'
                f'<div style="background:{top};height:{top_pct}%"></div>'
                f'<div style="background:{bottom};flex:1"></div></div>')
-    else:
-        bar = ""
     st.markdown(f'<div class="cl-board" style="display:flex;gap:8px;max-width:560px">{bar}'
                 f'<div style="flex:1;min-width:0">{svg}</div></div>', unsafe_allow_html=True)
-    if analysed:
-        ui.note(eval_text(cp))
 
-    with st.container(horizontal=True, gap="small"):
+    with st.container(horizontal=True, gap="small", key="board-nav"):
         st.button("", key="nav_start", on_click=go_to, args=(0,), width="stretch",
                   icon=":material/first_page:", help="Start")
         st.button("", key="nav_back", on_click=go_to, args=(ply - 1,), width="stretch",
@@ -288,70 +244,149 @@ with board_col:
         st.button("", key="nav_end", on_click=go_to, args=(total,), width="stretch",
                   icon=":material/last_page:", help="End")
 
-# ---------------------------------------------------------------- move card, key moments, move list
+
+# ---------------------------------------------------------------- right: move card and tabs
 with side_col:
-    ply = st.session_state.ply
     if ply == 0:
         card = '<div style="font-weight:600;font-size:1.05rem">Starting position</div>'
     else:
         kind = cls_by_ply.get(ply)
-        mover = "You" if (ply % 2 == 1) == (me == "white") else "Opponent"
         title = f'<span style="font-weight:650;font-size:1.15rem">{ui.esc(move_name(ply))}</span>'
-        details = [mover]
+        details = ["You" if is_mine(ply) else "Opponent"]
         if kind:
             details.append(f'<span style="color:{MOVE_TYPES[kind][1]};font-weight:650">{MOVE_TYPES[kind][2]}</span>')
         if spent[ply - 1] is not None:
             details.append(f"{clock_text(spent[ply - 1])} on the clock")
         best_line = ""
         if kind in BAD and evals.iloc[ply - 1]["best_move"]:
-            best_line = (f'<div style="margin-top:8px">Better was <b>{ui.esc(evals.iloc[ply - 1]["best_move"])}</b>'
-                         f'</div>')
+            best_line = f'<div style="margin-top:8px">Better was <b>{ui.esc(evals.iloc[ply - 1]["best_move"])}</b></div>'
         card = (f'<div style="display:flex;gap:12px;align-items:center">'
                 f'{badge(kind, 34) if kind else ""}<div>{title}'
                 f'<div style="opacity:.85">{", ".join(details)}</div></div></div>{best_line}')
     st.markdown(f'<div style="border:1px solid rgba(128,128,128,0.3);border-radius:6px;padding:12px 14px;'
-                f'margin-bottom:0.75rem">{card}</div>', unsafe_allow_html=True)
+                f'margin-bottom:0.5rem">{card}</div>', unsafe_allow_html=True)
 
-    if analysed and marked is not None and not marked.empty:
-        worst = marked.sort_values("win_chance_lost", ascending=False).head(4).sort_values("ply")
-        ui.section("Your biggest mistakes")
-        for km in worst.itertuples():
-            sym = MOVE_TYPES[km.classification][0]
-            st.button(f"{move_name(km.ply)}{sym}, better was {km.best_move}", key=f"km{km.ply}",
-                      on_click=go_to, args=(km.ply,), type="tertiary")
+    tab_names = ["Moves", "Your mistakes", "Summary"] if analysed else ["Moves"]
+    tabs = st.tabs(tab_names)
 
-    ui.section("Moves")
+    # Moves: one row per move number, like a scoresheet
+    with tabs[0]:
+        def move_label(p: int) -> str:
+            label = sans[p - 1]
+            kind = cls_by_ply.get(p)
+            if kind in BAD or kind == "best":
+                sym, _, _, md = MOVE_TYPES[kind]
+                label += f" :{md}[{sym}]"
+            return label
 
-    def pill_label(p: int) -> str:
-        label = move_name(p)
-        kind = cls_by_ply.get(p)
-        if kind in BAD or kind == "best":
-            sym, _, _, md = MOVE_TYPES[kind]
-            label += f" :{md}[{sym}]"
-        return label
+        with st.container(height=380, border=False, key="movelist"):
+            for p in range(1, total + 1, 2):
+                with st.container(horizontal=True, gap="small", vertical_alignment="center", key=f"mr{p}"):
+                    st.markdown(f'<div style="width:2.2rem;opacity:.55;text-align:right">{(p + 1) // 2}.</div>',
+                                unsafe_allow_html=True, width="content")
+                    st.button(move_label(p), key=f"mv{p}", on_click=go_to, args=(p,), width="stretch",
+                              type="primary" if p == ply else "tertiary")
+                    if p + 1 <= total:
+                        st.button(move_label(p + 1), key=f"mv{p + 1}", on_click=go_to, args=(p + 1,),
+                                  width="stretch", type="primary" if p + 1 == ply else "tertiary")
+                    else:
+                        st.markdown("", width="stretch")
+        result_header = game.headers.get("Result", "")
+        if result_header and result_header != "*":
+            st.caption(f"Result {result_header}")
 
-    def on_pick():
-        picked = st.session_state.get("move_pick")
-        if picked is not None:
-            go_to(picked)
+    if analysed:
+        # Mistakes: the costliest moves, as cards
+        with tabs[1]:
+            worst = marked.sort_values("win_chance_lost", ascending=False).head(5).sort_values("ply")
+            if worst.empty:
+                ui.note("No inaccuracies, mistakes or blunders in this game.")
+            mover_sign = 1 if me == "white" else -1
+            for km in worst.itertuples():
+                sym, colour, label, _ = MOVE_TYPES[km.classification]
+                before_cp = 0 if km.ply == 1 else int(evals.iloc[km.ply - 2]["eval_cp"])
+                after_cp = int(evals.iloc[km.ply - 1]["eval_cp"])
+                before = engine.win_chance(mover_sign * before_cp)
+                after = engine.win_chance(mover_sign * after_cp)
+                with st.container(border=True, horizontal=True, vertical_alignment="center",
+                                  key=f"mistake-{km.ply}"):
+                    st.markdown(
+                        f'<div style="display:flex;gap:12px;align-items:center">{badge(km.classification, 30)}'
+                        f'<div><div style="font-weight:650">{ui.esc(move_name(km.ply))}'
+                        f' <span style="color:{colour};font-weight:600;font-size:.9rem">{label}</span></div>'
+                        f'<div style="font-size:.9rem;opacity:.8">Better was <b>{ui.esc(km.best_move or "")}</b></div>'
+                        f'<div style="font-size:.9rem;opacity:.8">Winning chances {before:.0f}% → {after:.0f}%</div>'
+                        f'</div></div>',
+                        unsafe_allow_html=True)
+                    st.button("Show", key=f"kmb{km.ply}", on_click=go_to, args=(km.ply,), width="content",
+                              icon=":material/arrow_forward:")
 
-    st.session_state.move_pick = ply if ply else None
-    with st.container(height=300, border=True, key="movelist"):
-        st.pills("Moves", list(range(1, total + 1)), format_func=pill_label, key="move_pick",
-                 on_change=on_pick, label_visibility="collapsed", width="stretch")
+        # Summary: accuracy and move counts in a tight grid
+        with tabs[2]:
+            mine, theirs = engine.summary(evals, me), engine.summary(evals, them)
+            cell = 'style="padding:6px 0"'
+            rows = "".join(
+                f'<div {cell} class="n">{mine[k]}</div>'
+                f'<div {cell} class="m"><span class="in">{badge(k, 20)}<span>{MOVE_TYPES[k][2]}</span></span></div>'
+                f'<div {cell} class="n">{theirs[k]}</div>'
+                for k in MOVE_TYPES
+            )
+            st.markdown(
+                '<style>.cl-grid{display:grid;grid-template-columns:4.5rem 1fr 4.5rem;align-items:center;'
+                'max-width:380px;margin:0 auto}.cl-grid .n{text-align:center;font-weight:650}'
+                '.cl-grid .m{display:flex;justify-content:center}'
+                '.cl-grid .m>span.in{display:flex;gap:8px;align-items:center;width:8.5rem}'
+                '.cl-grid .h{text-align:center;font-size:.85rem;opacity:.7}'
+                '.cl-grid .big{text-align:center;font-size:1.7rem;font-weight:650}'
+                '.cl-grid .rule{grid-column:1/-1;border-top:1px solid rgba(128,128,128,.25);margin:6px 0}</style>'
+                '<div class="cl-grid">'
+                '<div class="h">You</div><div></div><div class="h">Opponent</div>'
+                f'<div class="big">{mine["accuracy"]:.0f}%</div><div class="h">'
+                f'Accuracy</div><div class="big">{theirs["accuracy"]:.0f}%</div>'
+                f'<div class="rule"></div>{rows}</div>',
+                unsafe_allow_html=True,
+            )
+
     # Keep the current move visible inside the scrolling list. A new container key per move
     # remounts the element, which is what makes Streamlit run the script again.
     st.container(key=f"scroll_{game_id}_{ply}", height=1, border=False).html(f"""<script>
       (function go(n) {{
         const doc = window.parent.document;
         const box = doc.querySelector('.st-key-movelist');
-        const sel = box && [...box.querySelectorAll('button')].find(b =>
-            b.getAttribute('aria-checked') === 'true' || b.getAttribute('aria-pressed') === 'true' ||
-            b.getAttribute('kind') === 'pillsActive' || b.dataset.testid === 'stBaseButton-pillsActive');
-        if (sel) {{ sel.scrollIntoView({{block: 'nearest'}}); return; }}
+        const sel = box && box.querySelector('[data-testid="stBaseButton-primary"]');
+        if (sel) {{
+          const b = box.getBoundingClientRect(), r = sel.getBoundingClientRect();
+          if (r.top < b.top || r.bottom > b.bottom) box.scrollTop += (r.top - b.top) - b.height / 2;
+          return;
+        }}
         if (n > 0) setTimeout(() => go(n - 1), 200);
       }})({10 if ply else 0}); // ply {ply}
     </script>""", unsafe_allow_javascript=True)
-    result_header = game.headers.get("Result", "")
-    if result_header and result_header != "*":
-        st.caption(f"Result {result_header}")
+
+# ---------------------------------------------------------------- winning chances across the game
+if analysed:
+    sign = 1 if me == "white" else -1
+    chances = [50.0] + [engine.win_chance(sign * e) for e in evals["eval_cp"]]
+    fig = go.Figure(go.Scatter(
+        x=list(range(total + 1)), y=chances, mode="lines", line=dict(color=ui.WIN, width=2),
+        fill="tozeroy", fillcolor="rgba(78,127,89,0.12)",
+        customdata=["Start"] + [move_name(p) for p in range(1, total + 1)],
+        hovertemplate="%{customdata}: %{y:.0f}% winning chances<extra></extra>",
+    ))
+    if not marked.empty:
+        fig.add_trace(go.Scatter(
+            x=marked["ply"], y=[chances[p] for p in marked["ply"]], mode="markers",
+            marker=dict(size=9, color=[MOVE_TYPES[c][1] for c in marked["classification"]],
+                        line=dict(width=1.5, color="white")),
+            customdata=[[move_name(p), MOVE_TYPES[c][2]] for p, c in zip(marked["ply"], marked["classification"])],
+            hovertemplate="%{customdata[0]}: %{customdata[1]}<extra></extra>",
+        ))
+    ui.reference_line(fig, 50)
+    fig.add_vline(x=ply, line_color="rgba(128,128,128,0.7)", line_width=1.5)
+    ui.style(fig, height=200)
+    fig.update_layout(margin=dict(l=4, r=4, t=8, b=4))
+    fig.update_yaxes(range=[0, 100], tickvals=[0, 50, 100], ticktext=["0%", "50%", "100%"])
+    fig.update_xaxes(showticklabels=False)
+    ui.section("Your winning chances", f"{eval_text(cp)} after the current move.")
+    ui.show(fig)
+
