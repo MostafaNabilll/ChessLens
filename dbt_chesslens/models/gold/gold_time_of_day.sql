@@ -1,24 +1,10 @@
-{{
-    config(
-        materialized = 'table',
-        schema = 'gold'
-        )
-}}
-
+-- One row per game with the fields needed for a day/hour breakdown.
+-- Bucketing happens in the dashboard, in the visitor's own time zone.
 SELECT
     username,
-    EXTRACT(HOUR FROM end_at) AS hour_of_day,
-    DAYOFWEEK(end_at) AS day_of_week,
-    CASE
-        WHEN EXTRACT(HOUR FROM end_at) BETWEEN 6 and 11 THEN 'morning'
-        WHEN EXTRACT(HOUR FROM end_at) BETWEEN 12 and 17 THEN 'afternoon'
-        WHEN EXTRACT(HOUR FROM end_at) BETWEEN 18 and 23 THEN 'evening'
-        ELSE 'night'
-    END as hour_bucket,
+    game_id,
+    end_at,
     time_class,
-    COUNT(*) AS games_played,
-    AVG(CASE WHEN result = 'win' THEN 1 ELSE 0 END) AS win_rate,
-    AVG(rating_diff) AS avg_opponent_gap
-
+    result,
+    rating_diff
 FROM {{ ref('silver_games') }}
-GROUP BY 1, 2, 3, 4, 5

@@ -1,186 +1,258 @@
-import streamlit as st
-import requests
-import subprocess
-import threading
-import time
-import sys
 import os
-import re
-import shutil
-import duckdb
+import sys
 from pathlib import Path
-from utils import DEFAULT_USERNAME, GITHUB_URL, ARTICLE_URL
 
-st.set_page_config(page_title="ChessLens", page_icon="♟️", layout="wide")
+ROOT = Path(__file__).resolve().parent.parent
+for p in (str(ROOT), str(Path(__file__).resolve().parent)):
+    if p not in sys.path:
+        sys.path.insert(0, p)
 
-DATA_DIR = Path(__file__).parent.parent / "data"
-DB_PATH = str(DATA_DIR / "chesslens.duckdb")
-DEMO_DB_PATH = str(DATA_DIR / "demo.duckdb")
-USERNAME_PATTERN = re.compile(r"[A-Za-z0-9_-]{3,25}")
+import pandas as pd
+import streamlit as st
+
+st.set_page_config(page_title="ChessLens", page_icon=":material/chess:", layout="wide")
+
+
+def load_secrets_into_env():
+    """Streamlit secrets -> env vars, so dbt (a subprocess) sees the same database."""
+    try:
+        for key in ("CHESSLENS_DB_PATH", "MOTHERDUCK_TOKEN"):
+            if key in st.secrets and not os.getenv(key):
+                os.environ[key] = str(st.secrets[key])
+    except Exception:
+        pass  # no secrets file: local development with the DuckDB file
+
+
+load_secrets_into_env()
+
+from chesslens import ingest, pipeline  # noqa: E402
+import data  # noqa: E402
+import ui  # noqa: E402
+
+SAMPLE_PLAYER = "maxime-ana"
+GITHUB_URL = "https://github.com/MostafaNabilll/ChessLens"
+ARTICLE_URL = "https://medium.com/@mostafaanany/i-played-1-379-chess-games-in-3-months-the-data-explains-why-i-keep-losing-6134fbfac003"
+AUTO_REFRESH_HOURS = float(os.getenv("CHESSLENS_AUTO_REFRESH_HOURS", "12"))
+MANUAL_REFRESH_MINUTES = 5
+
+ui.inject_css()
 
 
 @st.cache_resource
-def seed_demo_database():
-    """On a cold start, copy the pre-built demo database so the demo loads instantly."""
-    os.makedirs(DATA_DIR, exist_ok=True)
-    if not os.path.exists(DB_PATH) and os.path.exists(DEMO_DB_PATH):
-        shutil.copy(DEMO_DB_PATH, DB_PATH)
+def prepare_database():
+    ingest.ensure_tables()
+    pipeline.ensure_models()
     return True
 
 
-@st.cache_resource
-def get_pipeline_lock():
-    """One lock shared by every session, so only one pipeline writes at a time."""
-    return threading.Lock()
+prepare_database()
 
 
-def run_pipeline(username, backfill=False):
-    """Run ingestion and dbt for a given username."""
-    args = [
-        sys.executable,
-        str(Path(__file__).parent.parent / "ingestion" / "extract.py"),
-        "--username", username
-    ]
-    if backfill:
-        args.append("--backfill")
+# ---------------------------------------------------------------- who are we looking at
 
-    result = subprocess.run(args, capture_output=True, text=True)
-    if result.returncode != 0:
-        return False, f"Ingestion failed: {result.stderr}"
-
-    dbt_path = shutil.which("dbt") or str(Path(sys.executable).parent / "dbt")
-    dbt_project = str(Path(__file__).parent.parent / "dbt_chesslens")
-    result = subprocess.run([
-        dbt_path, "build", "--full-refresh",
-        "--project-dir", dbt_project,
-        "--profiles-dir", dbt_project
-    ], capture_output=True, text=True, cwd=dbt_project)
-
-    if result.returncode != 0:
-        return False, f"dbt failed: {result.stderr}\n{result.stdout}"
-
-    return True, None
-
-
-def check_user_exists(username, retries=60):
-    """True if the user has data in the gold layer. Waits if another process holds the lock."""
-    if not os.path.exists(DB_PATH):
-        return False
-    for _ in range(retries):
-        try:
-            with duckdb.connect(DB_PATH, read_only=True) as conn:
-                cnt = conn.execute(
-                    "SELECT COUNT(*) FROM main_gold.gold_time_control_comparison WHERE username = ?",
-                    [username]
-                ).fetchone()[0]
-            return cnt > 0
-        except duckdb.CatalogException:
-            return False
-        except duckdb.IOException:
-            time.sleep(1)
-    return False
-
-
-def ensure_data(username):
-    """Make sure data exists for the username, run pipeline if not."""
-    if check_user_exists(username):
-        return True
-
-    with st.spinner(f"Pulling every public game for {username} and running the pipeline..."):
-        with get_pipeline_lock():
-            # Another session may have built it while we waited for the lock
-            if check_user_exists(username):
-                return True
-            ok, err = run_pipeline(username, backfill=True)
-
-    if not ok:
-        st.error(err)
-        return False
-    return True
-
-
-seed_demo_database()
-
-if 'chess_username' not in st.session_state:
-    st.session_state.chess_username = DEFAULT_USERNAME
-
-if st.session_state.get('switching_user'):
-    st.title("Analyze your own games")
-    st.write(
-        "Enter any chess.com username. ChessLens pulls every public game, runs it through "
-        "the pipeline, and builds your dashboard. It usually takes about a minute, "
-        "longer for accounts with thousands of games."
-    )
-
-    username = st.text_input("Chess.com username", placeholder="your chess.com username").strip().lower()
-
-    c1, c2, _ = st.columns([1, 1, 4])
-    with c1:
-        analyze = st.button("Analyze", type="primary", width="stretch")
-    with c2:
-        back = st.button("Back to demo", width="stretch")
-
-    if back:
-        st.session_state.chess_username = DEFAULT_USERNAME
-        st.session_state.switching_user = False
-        st.rerun()
-
-    if analyze:
-        if not USERNAME_PATTERN.fullmatch(username):
-            st.error("That doesn't look like a chess.com username. Use 3 to 25 letters, numbers, dashes or underscores.")
-        else:
-            with st.spinner("Checking username..."):
-                resp = requests.get(
-                    f"https://api.chess.com/pub/player/{username}",
-                    headers={"User-Agent": "ChessLens/1.0"}
-                )
-            if resp.status_code != 200:
-                st.error(f"Username '{username}' not found on chess.com.")
-            elif ensure_data(username):
-                st.session_state.chess_username = username
-                st.session_state.switching_user = False
-                st.rerun()
-
-else:
-    if not ensure_data(st.session_state.chess_username):
-        st.stop()
-
-    is_demo = st.session_state.chess_username == DEFAULT_USERNAME
-
-    st.sidebar.title("ChessLens")
-    if is_demo:
-        st.sidebar.caption(f"Viewing demo account: {st.session_state.chess_username}")
+def set_player(username):
+    st.session_state.player = username
+    st.session_state.pop("player_status", None)
+    if username:
+        st.query_params["user"] = username
     else:
-        st.sidebar.caption(f"Player: {st.session_state.chess_username}")
+        st.query_params.clear()
 
-    if st.sidebar.button("Analyze your own games", type="primary", width="stretch"):
-        st.session_state.switching_user = True
+
+def current_player():
+    from_url = ingest.normalize(st.query_params.get("user", ""))
+    if from_url and ingest.is_valid_username(from_url):
+        st.session_state.player = from_url
+    player = st.session_state.get("player")
+    if player:
+        st.query_params["user"] = player  # page switches drop query params, so put it back
+    return player
+
+
+# ---------------------------------------------------------------- screens
+
+def landing():
+    st.markdown('<p class="cl-hero">Find out what your chess.com games say about how you play.</p>',
+                unsafe_allow_html=True)
+    ui.note("ChessLens downloads every public game for a username and shows when you play best, "
+            "whether losing streaks get to you, which openings work, and where each game turned.")
+    st.write("")
+    with st.form("player_form", border=False):
+        c1, c2 = st.columns([3, 1], vertical_alignment="bottom")
+        name = c1.text_input("Chess.com username", placeholder="e.g. hikaru")
+        submitted = c2.form_submit_button("Analyze games", type="primary", width="stretch")
+    if submitted:
+        username = ingest.normalize(name)
+        if not ingest.is_valid_username(username):
+            st.error("Usernames are 3 to 25 letters, numbers, dashes or underscores.")
+        else:
+            try:
+                exists = ingest.player_exists(username)
+            except Exception:
+                st.error("chess.com isn't responding right now. Try again in a minute.")
+                return
+            if not exists:
+                st.error(f"chess.com has no player called {username}. Check the spelling.")
+            else:
+                set_player(username)
+                st.rerun()
+    st.write("")
+    if st.button(f"Or look at a sample player ({SAMPLE_PLAYER})", type="tertiary"):
+        set_player(SAMPLE_PLAYER)
         st.rerun()
 
-    if not is_demo and st.sidebar.button("Back to demo", width="stretch"):
-        st.session_state.chess_username = DEFAULT_USERNAME
+
+def progress_screen(username):
+    st.markdown(f'<p class="cl-hero">Getting {ui.esc(username)}\'s games.</p>', unsafe_allow_html=True)
+    ui.note("You can close this page and come back later.")
+
+    @st.fragment(run_every=2)
+    def poll():
+        job = pipeline.get_job(username)
+        if job is None or not job.running:
+            data.status.clear()
+            st.rerun(scope="app")
+        if job.state == "queued":
+            st.progress(0.0, text="Waiting for other downloads to finish")
+        elif job.state == "downloading":
+            frac = job.done / job.total if job.total else 0.0
+            text = job.label + (f" ({job.done + 1} of {job.total} months)" if job.total else "")
+            st.progress(min(frac, 1.0), text=text)
+        else:
+            st.progress(1.0, text="Building your stats")
+
+    poll()
+    if st.button("Choose a different player", type="tertiary"):
+        set_player(None)
         st.rerun()
 
-    if st.sidebar.button("Refresh data", width="stretch"):
-        with st.spinner("Pulling this month's games..."):
-            with get_pipeline_lock():
-                ok, err = run_pipeline(st.session_state.chess_username)
-        if ok:
+
+def error_screen(username, job):
+    st.markdown(f'<p class="cl-hero">Couldn\'t load {ui.esc(username)}.</p>', unsafe_allow_html=True)
+    st.write(job.error if "chess.com has no player" in job.error
+             else "Something went wrong while downloading or processing the games.")
+    if "chess.com has no player" not in job.error:
+        with st.expander("Technical details"):
+            st.code(job.error)
+    c1, c2, _ = st.columns([1, 1, 3])
+    if c1.button("Try again", type="primary", width="stretch"):
+        pipeline.start_sync(username)
+        st.rerun()
+    if c2.button("Choose a different player", width="stretch"):
+        set_player(None)
+        st.rerun()
+
+
+def no_games_screen(username):
+    st.markdown(f'<p class="cl-hero">{ui.esc(username)} has no standard chess games yet.</p>',
+                unsafe_allow_html=True)
+    ui.note("Only standard chess counts, not variants like Chess960.")
+    if st.button("Choose a different player"):
+        set_player(None)
+        st.rerun()
+
+
+def humanize_age(ts) -> str:
+    if ts is None:
+        return "never"
+    minutes = (pd.Timestamp.now() - ts).total_seconds() / 60
+    if minutes < 2:
+        return "just now"
+    if minutes < 60:
+        return f"{minutes:.0f} minutes ago"
+    if minutes < 48 * 60:
+        return f"{minutes / 60:.0f} hours ago"
+    return f"{minutes / 1440:.0f} days ago"
+
+
+def sidebar(username, status):
+    sb = st.sidebar
+    sb.markdown('<p class="cl-wordmark">ChessLens</p>', unsafe_allow_html=True)
+    sb.markdown(f'<p class="cl-player">{ui.esc(username)}</p>', unsafe_allow_html=True)
+    sb.caption(f"{status['games']:,} games, updated {humanize_age(status['synced_at'])}")
+
+    job = pipeline.get_job(username)
+    if job and job.running:
+        sb.caption("Checking chess.com for new games…")
+    else:
+        if job and job.state == "error":
+            sb.caption("The last update failed. Your existing games are still here.")
+        recent = status["synced_at"] is not None and \
+            (pd.Timestamp.now() - status["synced_at"]).total_seconds() < MANUAL_REFRESH_MINUTES * 60
+        if sb.button("Check for new games", width="stretch", disabled=recent,
+                     help="Updated in the last few minutes" if recent else None):
+            pipeline.start_sync(username)
             st.rerun()
-        st.sidebar.error("Refresh failed. Try again in a minute.")
-        with st.sidebar.expander("Details"):
-            st.code(err)
 
-    st.sidebar.divider()
-    st.sidebar.markdown(f"[Source code on GitHub]({GITHUB_URL})  \n[How it was built]({ARTICLE_URL})")
+    if sb.button("Change player", width="stretch"):
+        set_player(None)
+        st.rerun()
+    sb.markdown(f"[Profile on chess.com](https://www.chess.com/member/{username})")
+    sb.divider()
+    sb.caption(f"[Source code]({GITHUB_URL})  \n[How it was built]({ARTICLE_URL})")
 
-    overview = st.Page("pages/1_Overview.py", title="Overview", default=True)
-    tilt = st.Page("pages/2_Tilt_Tracker.py", title="Tilt Tracker")
-    when = st.Page("pages/3_When_To_Play.py", title="When To Play")
-    opening = st.Page("pages/4_Opening_Lab.py", title="Opening Lab")
-    opponent = st.Page("pages/5_Know_Your_Opponent.py", title="Know Your Opponent")
-    session = st.Page("pages/6_Session_Insights.py", title="Session Insights")
-    replay = st.Page("pages/7_Game_Replay.py", title="Game Replay")
 
-    pg = st.navigation([overview, tilt, when, opening, opponent, session, replay])
-    pg.run()
+# ---------------------------------------------------------------- routing
+
+player = current_player()
+
+if not player:
+    st.navigation([st.Page(landing, title="ChessLens", url_path="start")], position="hidden").run()
+    st.stop()
+
+job = pipeline.get_job(player)
+status = data.status(player)
+
+if job and job.running and status["games"] == 0:
+    st.navigation([st.Page(lambda: progress_screen(player), title="ChessLens", url_path="loading")],
+                  position="hidden").run()
+    st.stop()
+
+if status["games"] == 0:
+    if job and job.state == "error":
+        st.navigation([st.Page(lambda: error_screen(player, job), title="ChessLens", url_path="error")],
+                      position="hidden").run()
+    elif job and job.state == "done":
+        st.navigation([st.Page(lambda: no_games_screen(player), title="ChessLens", url_path="empty")],
+                      position="hidden").run()
+    else:
+        pipeline.start_sync(player)
+        st.rerun()
+    st.stop()
+
+# Returning player with stale data: refresh in the background, keep showing what we have
+if status["synced_at"] is not None and not (job and job.running):
+    age_hours = (pd.Timestamp.now() - status["synced_at"]).total_seconds() / 3600
+    if age_hours > AUTO_REFRESH_HOURS and not (job and job.state == "error"):
+        job = pipeline.start_sync(player)
+
+if job and job.state == "done" and st.session_state.get("seen_job") != (player, job.updated):
+    st.session_state.seen_job = (player, job.updated)
+    data.status.clear()
+    status = data.status(player)
+    if job.added:
+        st.toast(f"Added {ui.plural(job.added, 'new game')}.")
+
+st.session_state.player_status = status
+sidebar(player, status)
+
+if job and job.running:
+    @st.fragment(run_every=5)
+    def watch_background_sync():
+        j = pipeline.get_job(player)
+        if j is None or not j.running:
+            st.rerun(scope="app")
+    with st.sidebar:
+        watch_background_sync()
+
+pages = [
+    st.Page("views/1_Overview.py", title="Overview", icon=":material/dashboard:", default=True),
+    st.Page("views/8_Activity.py", title="Activity", icon=":material/calendar_month:", url_path="activity"),
+    st.Page("views/2_Tilt_Tracker.py", title="Losing streaks", icon=":material/trending_down:", url_path="streaks"),
+    st.Page("views/3_When_To_Play.py", title="When to play", icon=":material/schedule:", url_path="when"),
+    st.Page("views/4_Opening_Lab.py", title="Openings", icon=":material/menu_book:", url_path="openings"),
+    st.Page("views/5_Know_Your_Opponent.py", title="Opponents", icon=":material/groups:", url_path="opponents"),
+    st.Page("views/6_Session_Insights.py", title="Sessions", icon=":material/timer:", url_path="sessions"),
+    st.Page("views/7_Game_Replay.py", title="Game review", icon=":material/chess:", url_path="review"),
+]
+st.navigation(pages, position="top").run()

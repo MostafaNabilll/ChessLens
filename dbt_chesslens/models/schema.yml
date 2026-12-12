@@ -6,12 +6,14 @@ sources:
     schema: main
     tables:
       - name: raw_games
-        description: "Raw JSON game data from chess.com API"
+        description: "Raw JSON game data from chess.com API, one row per game per tracked player"
+        meta:
+          dagster:
+            asset_key: ["raw_games"]
         columns:
           - name: game_url
-            description: "Unique URL of the game on chess.com"
+            description: "URL of the game on chess.com. Two tracked players who played each other share a URL."
             tests:
-              - unique
               - not_null
           - name: game_json
             description: "Full game data as JSON string from chess.com API"
@@ -20,24 +22,34 @@ sources:
 
 models:
   - name: bronze_raw_games
-    description: "Raw game records, one row per game, no transformations applied"
+    description: "Raw game records, one row per game per player, no transformations applied"
     columns:
       - name: game_url
-        description: "Unique URL of the game on chess.com"
+        description: "URL of the game on chess.com"
         tests:
-          - unique
+          - not_null
+      - name: username
+        description: "Tracked player this copy of the game belongs to (lowercase)"
+        tests:
           - not_null
       - name: ingested_at
-        description: "Timestamp when the record was loaded into the bronze layer"
+        description: "When the game was downloaded"
 
   - name: silver_games
     description: "Cleaned and typed game records with parsed fields from chess.com JSON"
     columns:
       - name: game_id
-        description: "Unique game identifier from chess.com UUID"
+        description: "chess.com game UUID. Unique per player (see tests/assert_silver_one_row_per_player_game.sql)"
         tests:
-          - unique
           - not_null
+      - name: game_url
+        description: "URL of the game on chess.com"
+      - name: username
+        description: "Tracked player whose perspective this row takes"
+        tests:
+          - not_null
+      - name: opponent_username
+        description: "The other player's chess.com username"
       - name: end_at
         description: "UTC timestamp when the game ended, converted from Unix epoch"
         tests:
@@ -81,12 +93,11 @@ models:
         description: "Full PGN notation of the game including move timestamps"
 
   - name: gold_tilt_analysis
-    description: "Performance impact of consecutive losses on subsequent games"
+    description: "Every game with the number of losses in a row right before it (streaks break after an hour off)"
     columns:
       - name: game_id
-        description: "Unique game identifier"
+        description: "chess.com game UUID"
         tests:
-          - unique
           - not_null
       - name: end_at
         description: "Timestamp when the game ended"
@@ -106,25 +117,18 @@ models:
         description: "True if 3 or more consecutive losses occurred before this game"
 
   - name: gold_time_of_day
-    description: "Win rate patterns by hour of day and day of week"
+    description: "One row per game for day and hour analysis. The dashboard buckets these in the visitor's time zone."
     columns:
-      - name: hour_of_day
-        description: "Hour of the day the game was played (0-23)"
-      - name: day_of_week
-        description: "Day of the week the game was played (0=Sunday, 6=Saturday)"
-      - name: hour_bucket
-        description: "Time of day grouped into four periods"
+      - name: end_at
+        description: "When the game ended (UTC timestamp with time zone)"
         tests:
-          - accepted_values:
-              values: ['morning', 'afternoon', 'evening', 'night']
+          - not_null
       - name: time_class
         description: "Game speed category"
-      - name: games_played
-        description: "Total number of games in this time slot and time class"
-      - name: win_rate
-        description: "Proportion of games won (0 to 1)"
-      - name: avg_rating_delta
-        description: "Average rating difference against opponents in this group"
+      - name: result
+        description: "win, loss or draw"
+      - name: rating_diff
+        description: "Player rating minus opponent rating"
 
   - name: gold_opening_trends
     description: "Monthly opening performance with trend detection"
@@ -165,13 +169,15 @@ models:
         description: "Proportion of games won (0 to 1)"
       - name: avg_opponent_rating
         description: "Average rating of opponents in this bucket"
-      - name: upset_wins
-        description: "Number of games won where expected win rate was below 50%"
-      - name: upset_rate
-        description: "Proportion of underdog games won against higher-rated opponents"
+      - name: draw_rate
+        description: "Proportion of games drawn"
+      - name: loss_rate
+        description: "Proportion of games lost"
+      - name: wins_vs_higher_rated
+        description: "Games won against an opponent rated above the player"
 
   - name: gold_sessions
-    description: "Playing sessions detected by 30-min gap between games, partitioned by time control"
+    description: "Playing sessions: same time control, under 30 minutes between games. Daily games excluded."
     columns:
       - name: session_id
         description: "Auto-incrementing session identifier per time class"
@@ -190,7 +196,7 @@ models:
       - name: draws
         description: "Number of draws in this session"
       - name: rating_start
-        description: "Player rating at the first game of the session"
+        description: "Rating before the first game of the session"
       - name: rating_end
         description: "Player rating at the last game of the session"
       - name: rating_delta
@@ -206,10 +212,37 @@ models:
       - name: win_rate
         description: "Overall win rate for this time control (0 to 1)"
       - name: timeout_loss_rate
-        description: "Proportion of games lost by running out of time"
+        description: "Proportion of games lost on time"
       - name: peak_rating
         description: "Highest rating ever achieved in this time control"
       - name: current_rating
         description: "Rating from the most recent game in this time control"
+      - name: draw_rate
+        description: "Proportion of games drawn"
+      - name: loss_rate
+        description: "Proportion of games lost"
+      - name: last_played_at
+        description: "When the most recent game in this time control ended"
       - name: most_played_opening
         description: "Opening family with the most games in this time control"
+  - name: gold_opening_summary
+    description: "All-time results per opening family and time control"
+    columns:
+      - name: opening_family
+        description: "Opening name without move-specific variations ('Unknown' when chess.com gave none)"
+        tests:
+          - not_null
+      - name: games_played
+        description: "Games played with this opening"
+      - name: wins
+        description: "Games won"
+      - name: draws
+        description: "Games drawn"
+      - name: losses
+        description: "Games lost"
+      - name: win_rate
+        description: "Proportion of games won (0 to 1)"
+      - name: avg_opponent_rating
+        description: "Average opponent rating with this opening"
+      - name: last_played_at
+        description: "When this opening was last played"
