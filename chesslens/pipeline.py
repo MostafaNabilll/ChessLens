@@ -71,15 +71,33 @@ def _run(job: Job) -> None:
         with _download_slots:
             job.state, job.label, job.updated = "downloading", "Looking up monthly archives", time.time()
             job.added = ingest.sync(job.username, progress=progress)
-        job.state, job.label, job.updated = "building", "Building your stats", time.time()
-        with _dbt_lock:
-            run_dbt(job.username)
+        if needs_build(job.username):
+            job.state, job.label, job.updated = "building", "Building your stats", time.time()
+            with _dbt_lock:
+                run_dbt(job.username)
         job.state, job.updated = "done", time.time()
     except ingest.PlayerNotFound:
         job.state, job.error = "error", f"chess.com has no player called {job.username}."
     except Exception as exc:  # surfaced to the page, which offers a retry
         job.state, job.error = "error", str(exc)[-2000:]
     job.updated = time.time()
+
+
+def needs_build(username: str) -> bool:
+    """True when stored games are missing from silver: new games, or an earlier dbt run that failed.
+    A returning player with nothing new skips dbt entirely."""
+    if not db.relation_exists("main_silver", "silver_games"):
+        return True
+    df = db.query("""
+        SELECT EXISTS (
+            SELECT 1 FROM raw_games r
+            WHERE r.username = ?
+              AND json_extract_string(r.game_json, '$.rules') = 'chess'
+              AND NOT EXISTS (SELECT 1 FROM main_silver.silver_games s
+                              WHERE s.username = r.username AND s.game_url = r.game_url)
+        ) AS pending
+    """, [ingest.normalize(username)])
+    return bool(df["pending"].iloc[0])
 
 
 def dbt_executable() -> str:
