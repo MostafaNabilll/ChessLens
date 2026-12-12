@@ -94,23 +94,66 @@ ui.note(f"{ui.plural(in_period, 'game')} in this period. Hover a square for that
 
 # ---------------------------------------------------------------- volume over time
 ui.section("Games over time")
-grain = st.segmented_control("Group by", ["D", "W", "M"], default="W", key="activity_grain",
-                             format_func={"D": "Per day", "W": "Per week", "M": "Per month"}.get,
-                             label_visibility="collapsed") or "W"
-freq = {"D": "D", "W": "W-MON", "M": "MS"}[grain]
-binned = (games.set_index("when").groupby([pd.Grouper(freq=freq, label="left", closed="left"), "time_class"])
-          .size().unstack(fill_value=0))
-binned = binned.reindex(columns=ui.order_time_classes(binned.columns))
-fig = go.Figure()
-for tc in binned.columns:
-    fig.add_trace(go.Bar(
-        x=binned.index, y=binned[tc], name=tc.title(), marker_color=ui.TC_COLORS.get(tc, ui.NEUTRAL),
-        hovertemplate=f"{tc.title()}: %{{y}} games<extra>%{{x|%d %b %Y}}</extra>",
-    ))
-ui.style(fig, height=300)
-fig.update_layout(barmode="stack", showlegend=True, bargap=0.15 if grain != "D" else 0.05,
-                  legend=dict(orientation="h", y=1.12, x=0))
-ui.show(fig)
+RANGES = {
+    "7d": ("Last 7 days", 7, "D"),
+    "30d": ("Last 30 days", 30, "D"),
+    "12m": ("Last 12 months", 365, "W"),
+    "all": ("All time", None, "M"),
+}
+choice = st.segmented_control("Range", list(RANGES), default="7d", key="activity_range",
+                              format_func=lambda r: RANGES[r][0], label_visibility="collapsed") or "7d"
+label, n_days, grain = RANGES[choice]
+
+if grain == "D":
+    period_start = today - pd.Timedelta(days=n_days - 1)
+    buckets = pd.date_range(period_start, today, freq="D")
+    key = games["day"]
+    fmt = (lambda d: f"{d:%a %d}") if n_days <= 7 else (lambda d: f"{d:%d %b}")
+    unit = "day"
+elif grain == "W":
+    period_start = today - pd.Timedelta(days=n_days - 1)
+    period_start -= pd.Timedelta(days=period_start.weekday())
+    buckets = pd.date_range(period_start, today, freq="W-MON")
+    key = games["day"] - pd.to_timedelta(games["day"].dt.weekday, unit="D")
+    fmt = lambda d: f"{d:%d %b}"  # noqa: E731
+    unit = "week"
+else:
+    period_start = first_day.replace(day=1)
+    buckets = pd.date_range(period_start, today, freq="MS")
+    key = games["day"].dt.to_period("M").dt.to_timestamp()
+    fmt = lambda d: f"{d:%b %Y}"  # noqa: E731
+    unit = "month"
+
+in_range = games[games["day"] >= period_start].assign(bucket=key)
+table = in_range.groupby(["bucket", "time_class"]).size().unstack(fill_value=0).reindex(buckets, fill_value=0)
+table = table.reindex(columns=ui.order_time_classes(table.columns))
+totals = table.sum(axis=1)
+x = [fmt(d) for d in table.index]
+
+if totals.sum() == 0:
+    ui.note(f"No games in the {label.lower()}.")
+else:
+    busiest = totals.idxmax()
+    per = totals.sum() / len(totals)
+    played = int((totals > 0).sum())
+    ui.note(f"{ui.plural(int(totals.sum()), 'game')} in the {label.lower()}, {per:.1f} per {unit} on average. "
+            f"You played in {played} of {len(totals)} {unit}s. Busiest {unit}: {fmt(busiest)}, with {int(totals.max())}.")
+    fig = go.Figure()
+    for tc in table.columns:
+        fig.add_trace(go.Bar(
+            x=x, y=table[tc], name=tc.title(), marker_color=ui.TC_COLORS.get(tc, ui.NEUTRAL),
+            hovertemplate=f"{tc.title()}: %{{y}}<extra>%{{x}}</extra>",
+        ))
+    if len(x) <= 40:
+        fig.add_trace(go.Scatter(
+            x=x, y=totals, mode="text", text=[str(int(t)) if t else "" for t in totals],
+            textposition="top center", hoverinfo="skip", showlegend=False, cliponaxis=False,
+        ))
+    ui.style(fig, height=320)
+    fig.update_layout(barmode="stack", showlegend=True, bargap=0.25, legend=dict(orientation="h", y=1.14, x=0))
+    fig.update_xaxes(type="category", tickangle=0, nticks=16 if len(x) > 16 else None)
+    fig.update_yaxes(range=[0, totals.max() * 1.18], title=f"Games per {unit}")
+    ui.show(fig)
 
 # ---------------------------------------------------------------- what you play
 ui.section("What you play")
