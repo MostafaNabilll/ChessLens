@@ -54,7 +54,6 @@ redColor = "#A8323E"
 grayColor = "#8A9099"
 blueColor = "#3E5C76"
 dataframeHeaderBackgroundColor = "#ECEEE8"
-chartCategoricalColors = ["#3F6B4A", "#3E5C76", "#A8323E", "#B08A3E", "#6E5B8C", "#8A9099"]
 
 [theme.light.sidebar]
 backgroundColor = "#EDEFE9"
@@ -73,7 +72,6 @@ redColor = "#D9737C"
 grayColor = "#8A9099"
 blueColor = "#8FAAC4"
 dataframeHeaderBackgroundColor = "#232A33"
-chartCategoricalColors = ["#86B08F", "#8FAAC4", "#D9737C", "#D2B26A", "#A898C4", "#8A9099"]
 
 [theme.dark.sidebar]
 backgroundColor = "#1F262E"
