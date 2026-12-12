@@ -8,8 +8,7 @@ WITH bucketed AS (
             WHEN rating_diff >= -50 THEN 'equal'
             WHEN rating_diff >= -200 THEN 'higher'
             ELSE 'much_higher'
-        END AS rating_bucket,
-        1.0 / (1 + POWER(10, -rating_diff / 400.0)) AS expected_score
+        END AS rating_bucket
     FROM {{ ref('silver_games') }}
 )
 
@@ -20,9 +19,8 @@ SELECT
     COUNT(*) AS games_played,
     AVG(CASE WHEN result = 'win' THEN 1 ELSE 0 END) AS win_rate,
     AVG(CASE WHEN result = 'draw' THEN 1 ELSE 0 END) AS draw_rate,
-    AVG(CASE WHEN result = 'win' THEN 1 WHEN result = 'draw' THEN 0.5 ELSE 0 END) AS score,
-    AVG(expected_score) AS expected_score,
+    AVG(CASE WHEN result = 'loss' THEN 1 ELSE 0 END) AS loss_rate,
     AVG(opponent_rating) AS avg_opponent_rating,
-    SUM(CASE WHEN result = 'win' AND expected_score < 0.5 THEN 1 ELSE 0 END) AS upset_wins
+    SUM(CASE WHEN result = 'win' AND rating_diff < 0 THEN 1 ELSE 0 END) AS wins_vs_higher_rated
 FROM bucketed
 GROUP BY 1, 2, 3

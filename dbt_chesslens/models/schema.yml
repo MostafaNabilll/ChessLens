@@ -171,12 +171,10 @@ models:
         description: "Average rating of opponents in this bucket"
       - name: draw_rate
         description: "Proportion of games drawn"
-      - name: score
-        description: "Average points per game (win 1, draw 0.5)"
-      - name: expected_score
-        description: "Average score the Elo formula predicted from the rating gap"
-      - name: upset_wins
-        description: "Wins where the Elo formula gave the player under a 50% expected score"
+      - name: loss_rate
+        description: "Proportion of games lost"
+      - name: wins_vs_higher_rated
+        description: "Games won against an opponent rated above the player"
 
   - name: gold_sessions
     description: "Playing sessions: same time control, under 30 minutes between games. Daily games excluded."

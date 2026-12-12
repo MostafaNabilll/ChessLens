@@ -13,7 +13,7 @@ Chess.com tells you your win rate and shows a rating graph. ChessLens answers th
 - **Losing streaks** Does losing three in a row make you lose more?
 - **When to play** Win rate by day and time of day, in your own time zone
 - **Openings** Which openings win, which cost you, and how they trend month to month
-- **Opponents** Your score against stronger and weaker players compared with what the rating gap predicts, plus the players you've faced most
+- **Opponents** How often you win, draw and lose against lower, similar and higher-rated players, plus the players you've faced most
 - **Sessions** How many games in one sitting gains or loses rating
 - **Game review** Step through any game with time spent per move, then run Stockfish for accuracy, a winning-chances graph, and your biggest mistakes with the better move
 
@@ -81,7 +81,7 @@ A view over `raw_games`. No transformations.
 | `gold_sessions`                | How many games should I play in one sitting?                |
 | `gold_opening_summary`         | All-time results per opening                                |
 | `gold_opening_trends`          | Which openings are improving or declining month to month?   |
-| `gold_opponent_analysis`       | Score vs the Elo prediction by opponent strength            |
+| `gold_opponent_analysis`       | Wins, draws and losses by opponent strength                 |
 | `gold_time_control_comparison` | Ratings, results and favourite opening per time control     |
 
 ### Engine cache

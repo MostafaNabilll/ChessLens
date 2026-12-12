@@ -5,6 +5,7 @@ Each player's sync runs in its own thread, so a long backfill keeps going even i
 the visitor refreshes or their connection drops. The page just polls the job.
 Only the dbt step is serialized: one dbt process at a time per app instance.
 """
+import hashlib
 import json
 import os
 import shutil
@@ -88,6 +89,31 @@ def dbt_executable() -> str:
 GOLD_MODELS = sorted(p.stem for p in (db.ROOT / "dbt_chesslens" / "models" / "gold").glob("*.sql"))
 
 
+def models_hash() -> str:
+    """Fingerprint of every model's SQL, so a deploy that changes a model triggers a rebuild."""
+    digest = hashlib.sha256()
+    root = db.ROOT / "dbt_chesslens"
+    for path in sorted([root / "dbt_project.yml", *(root / "models").rglob("*.sql")]):
+        digest.update(path.name.encode())
+        digest.update(path.read_bytes())
+    return digest.hexdigest()[:16]
+
+
+def _built_hash():
+    try:
+        df = db.query("SELECT models_hash FROM chesslens_meta LIMIT 1")
+        return None if df.empty else df["models_hash"].iloc[0]
+    except Exception:
+        return None
+
+
+def _save_built_hash(value: str) -> None:
+    with db.connect() as conn:
+        conn.execute("CREATE TABLE IF NOT EXISTS chesslens_meta (models_hash TEXT)")
+        conn.execute("DELETE FROM chesslens_meta")
+        conn.execute("INSERT INTO chesslens_meta VALUES (?)", [value])
+
+
 def models_ready() -> bool:
     """True once silver exists and every gold model exists as a view."""
     if not db.relation_exists("main_silver", "silver_games"):
@@ -95,11 +121,15 @@ def models_ready() -> bool:
     return all(db.relation_type("main_gold", m) == "VIEW" for m in GOLD_MODELS)
 
 
+def models_current() -> bool:
+    return models_ready() and _built_hash() == models_hash()
+
+
 def ensure_models() -> None:
-    """Build anything missing, e.g. after a deploy that adds a model. Cheap when nothing is."""
-    if not models_ready():
+    """Build anything missing or changed since the last deploy. Cheap when nothing is."""
+    if not models_current():
         with _dbt_lock:
-            if not models_ready():
+            if not models_current():
                 run_dbt()
 
 
@@ -118,6 +148,8 @@ def run_dbt(username=None) -> None:
             capture_output=True, text=True, cwd=DBT_PROJECT, env=os.environ.copy(),
         )
         if result.returncode == 0:
+            if args == ["run"]:
+                _save_built_hash(models_hash())
             return
         # A local DuckDB file allows one process at a time; a page read can briefly hold it
         if "Could not set lock" not in result.stdout + result.stderr:

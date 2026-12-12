@@ -23,10 +23,12 @@ df = df[df["time_class"] == choice].set_index("rating_bucket").reindex(list(BUCK
 
 stronger = df.loc[df.index.isin(["higher", "much_higher"])]
 weaker = df.loc[df.index.isin(["lower", "much_lower"])]
+similar = df.loc[df.index.isin(["equal"])]
 
 
 def weighted(frame, col):
-    return (frame[col] * frame["games_played"]).sum() / frame["games_played"].sum()
+    n = frame["games_played"].sum()
+    return (frame[col] * frame["games_played"]).sum() / n if n else float("nan")
 
 
 question = "How do you do against stronger and weaker players?"
@@ -34,49 +36,40 @@ if stronger["games_played"].sum() < MIN_GAMES or weaker["games_played"].sum() < 
     ui.answer(question, "Not enough games against stronger and weaker players yet.",
               f"Each side needs at least {MIN_GAMES} games in this time control.")
 else:
-    up_gap = weighted(stronger, "score") - weighted(stronger, "expected_score")
-    down_gap = weighted(weaker, "score") - weighted(weaker, "expected_score")
-    if up_gap >= 0.03 and down_gap <= -0.03:
-        headline = "You punch above your rating against stronger players but drop points to weaker ones."
-    elif up_gap >= 0.03:
-        headline = "You beat your rating's expectations against stronger players."
-    elif down_gap <= -0.03:
-        headline = "You drop more points than you should against lower-rated players."
-    elif up_gap <= -0.03:
-        headline = "Stronger players beat you more often than the rating gap predicts."
-    else:
-        headline = "You score about what your rating predicts, whoever you play."
-    ui.answer(
-        question, headline,
-        f"Against stronger players you score {ui.pct(weighted(stronger, 'score'))} where the rating gap "
-        f"predicts {ui.pct(weighted(stronger, 'expected_score'))}. Against weaker players, "
-        f"{ui.pct(weighted(weaker, 'score'))} against {ui.pct(weighted(weaker, 'expected_score'))} expected.",
-    )
+    up, down = weighted(stronger, "win_rate"), weighted(weaker, "win_rate")
+    headline = (f"You win {ui.pct(down)} of games against lower-rated players "
+                f"and {ui.pct(up)} against higher-rated ones.")
+    detail = ""
+    if not similar.empty and similar["games_played"].sum() >= MIN_GAMES:
+        detail = f"Against players within 50 points of you, you win {ui.pct(weighted(similar, 'win_rate'))}. "
+    detail += (f"Based on {ui.plural(int(df['games_played'].sum()), 'game')} of {choice}, using both ratings "
+               "at the time of each game.")
+    ui.answer(question, headline, detail)
 
-ui.section("Your score against the rating prediction",
-           "Score counts a win as 1 and a draw as half. The dash marks what the rating gap predicts.")
+ui.section("Results by opponent rating", "Tap a bar to see the exact numbers.")
 labels = [BUCKETS[b] for b in df.index]
-colours = [ui.NEUTRAL if g < MIN_GAMES else (ui.WIN if s >= e else ui.LOSS)
-           for g, s, e in zip(df["games_played"], df["score"], df["expected_score"])]
 fig = go.Figure()
-fig.add_trace(go.Bar(
-    x=labels, y=df["score"], marker_color=colours,
-    text=[f"{ui.pct(s)}<br><span style='font-size:11px'>{int(g):,} games</span>" for s, g in zip(df["score"], df["games_played"])],
-    textposition="outside", cliponaxis=False,
-    hovertemplate="Opponents %{x}<br>You scored %{y:.0%}<extra></extra>",
-))
+for col, name, colour in (("win_rate", "Won", ui.WIN), ("draw_rate", "Drawn", ui.DRAW), ("loss_rate", "Lost", ui.LOSS)):
+    fig.add_trace(go.Bar(
+        x=labels, y=df[col], name=name, marker_color=colour,
+        text=[ui.pct(v) if col == "win_rate" and v >= 0.08 else "" for v in df[col]],
+        textposition="inside", insidetextanchor="end", textfont=dict(color="white", size=13),
+        customdata=df["games_played"],
+        hovertemplate=f"{name}: %{{y:.0%}}<extra>%{{customdata:,}} games</extra>",
+    ))
 fig.add_trace(go.Scatter(
-    x=labels, y=df["expected_score"], mode="markers",
-    marker=dict(symbol="line-ew", size=46, line=dict(width=2.5, color="rgba(128,128,128,0.95)")),
-    hovertemplate="Rating gap predicts %{y:.0%}<extra></extra>",
+    x=labels, y=[1.0] * len(labels), mode="text", text=[f"{int(g):,} games" for g in df["games_played"]],
+    textposition="top center", hoverinfo="skip", showlegend=False, cliponaxis=False,
+    textfont=dict(size=11, color="rgba(128,128,128,1)"),
 ))
 ui.style(fig, height=380, y_pct=True, x_title="Opponent's rating compared with yours")
-fig.update_yaxes(range=[0, 1.1])
+fig.update_layout(barmode="stack", showlegend=True, legend=dict(orientation="h", y=1.16, x=0, traceorder="normal"), bargap=0.3)
+fig.update_yaxes(range=[0, 1.1], tickvals=[0, 0.25, 0.5, 0.75, 1])
 ui.show(fig)
 
 c1, c2 = st.columns(2)
-c1.metric("Upset wins", f"{int(df['upset_wins'].sum()):,}", help="Wins the rating gap said you'd probably lose",
-          border=True)
+higher_wins = int(df["wins_vs_higher_rated"].sum())
+c1.metric("Wins against higher-rated players", f"{higher_wins:,}", border=True)
 c2.metric("Average opponent", f"{weighted(df, 'avg_opponent_rating'):,.0f}", border=True)
 
 ui.section("Players you've faced most")
