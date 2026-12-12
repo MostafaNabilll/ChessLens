@@ -42,12 +42,14 @@ chess.com API --> Python (background job per player) --> raw_games
                                    dbt: bronze (view) --> silver (incremental) --> gold (views)
                                                                                       |
                                                                     Streamlit <-------+-----> Stockfish (on demand)
-                                         Dagster: daily refresh of every player
+                     Refresh: on visit, when a player's data is over 12 hours old
 ```
 
 A player's first sync downloads every monthly archive. After that only the newest stored month and anything later is fetched, so games from the end of last month aren't missed when the calendar rolls over. dbt then builds silver for that player alone (`--vars '{"username": ...}'`). Gold models are views, so adding a player never rebuilds anyone else's stats. Every view filters by username before any window function runs, so a page only touches that player's rows however many players are stored.
 
 When a deploy changes any dbt model, the app notices on startup and rebuilds the models once, so the database never runs on outdated SQL.
+
+Updates are triggered by the players themselves. When someone opens the app and their data is more than 12 hours old, a background sync starts while the page keeps showing what is stored. Players who never come back cost nothing. The same pipeline is also wired into Dagster, with a daily schedule that refreshes every stored player. It runs locally on demand and is not deployed, because refreshing inactive players would spend database compute for nothing.
 
 ![dbt Lineage](docs/dbt_lineage.png)
 
@@ -60,8 +62,8 @@ When a deploy changes any dbt model, the app notices on startup and rebuilds the
 | Ingestion      | Python + requests    | Background jobs, incremental by month, capped parallelism    |
 | Storage        | DuckDB / MotherDuck  | DuckDB locally, MotherDuck in production for persistence     |
 | Transformation | dbt-core             | Medallion architecture, incremental silver, 19 tests         |
-| Orchestration  | Dagster              | Daily refresh of every tracked player, dbt integration       |
-| Dashboard      | Streamlit + Plotly   | 8 pages, custom light and dark theme, phone layout           |
+| Orchestration  | In-app + Dagster     | Refresh on visit in production; Dagster job for local runs   |
+| Dashboard      | Streamlit + Plotly   | 9 pages, custom light and dark theme, phone layout           |
 | Engine         | Stockfish            | One shared engine process over UCI, works on every OS        |
 
 ## Data Model
@@ -131,7 +133,7 @@ python ingestion/extract.py --username hikaru   # sync one player and build
 python ingestion/extract.py --all               # update every stored player
 
 cd dbt_chesslens && dbt build                   # run models and tests
-dagster dev -m orchestration.definitions        # daily schedule at 06:00
+dagster dev -m orchestration.definitions        # Dagster UI, optional daily schedule
 ```
 
 ## Project Structure
@@ -157,7 +159,7 @@ chesslens/
 │   ├── models/schema.yml           # Docs and column tests
 │   └── tests/                      # Singular tests
 ├── ingestion/extract.py            # Command line entry point
-├── orchestration/                  # Dagster assets and schedule
+├── orchestration/                  # Dagster assets and schedule (local, not deployed)
 ├── tests/                          # Python tests (pytest)
 ├── .streamlit/config.toml          # Theme
 └── requirements.txt
