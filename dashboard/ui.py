@@ -1,5 +1,6 @@
 """Shared look and building blocks for every page."""
 import html
+import math
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -34,9 +35,24 @@ CSS = """
   .cl-strip { display: flex; height: 8px; border-radius: 2px; overflow: hidden; margin: 0.5rem 0 0.3rem 0; }
   .cl-strip span { display: block; height: 100%; }
   .cl-strip-legend { font-size: 0.84rem; opacity: 0.72; margin-bottom: 0.5rem; }
+  .cl-board svg { width: 100%; height: auto; display: block; }
   @media (max-width: 640px) {
-    .stMarkdown p.cl-answer { font-size: 1.5rem !important; }
+    .block-container { padding-left: 1rem; padding-right: 1rem; padding-top: 3.5rem; }
+    .stMarkdown p.cl-answer { font-size: 1.45rem !important; }
     .stMarkdown p.cl-hero { font-size: 2rem !important; margin-top: 1.5rem; }
+    .stMarkdown p.cl-section { margin-top: 1.5rem; }
+    /* Metric cards two per row instead of one per row */
+    [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] [data-testid="stMetric"]) {
+      flex-direction: row !important; flex-wrap: wrap !important; gap: 0.5rem !important; }
+    [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] [data-testid="stMetric"]) > [data-testid="stColumn"] {
+      flex: 1 1 calc(50% - 0.5rem) !important; min-width: calc(50% - 0.5rem) !important; width: auto !important; }
+    [data-testid="stMetric"] { padding: 0.65rem 0.75rem; }
+    [data-testid="stMetricValue"] { font-size: 1.35rem !important; }
+    [data-testid="stMetricLabel"] p { font-size: 0.8rem !important; }
+    /* Wide grids scroll sideways instead of squashing */
+    .st-key-calendar { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .st-key-calendar > [data-testid="stElementContainer"],
+    .st-key-calendar [data-testid="stPlotlyChart"] { min-width: 820px; width: 820px !important; flex: 0 0 auto; }
   }
 </style>
 """
@@ -44,6 +60,20 @@ CSS = """
 
 def inject_css():
     st.html(CSS)
+
+
+def scroll_to_end(key: str):
+    """Scroll a horizontally scrolling container to its right edge (newest data), like GitHub on phones."""
+    st.html(
+        f"""<script>
+        (function go(tries) {{
+          const el = window.parent.document.querySelector('.st-key-{key}') || document.querySelector('.st-key-{key}');
+          if (el && el.scrollWidth > el.clientWidth) {{ el.scrollLeft = el.scrollWidth; return; }}
+          if (tries > 0) setTimeout(() => go(tries - 1), 250);
+        }})(20);
+        </script>""",
+        unsafe_allow_javascript=True,
+    )
 
 
 def esc(text) -> str:
@@ -83,7 +113,12 @@ def result_strip(wins: float, draws: float, losses: float, label: str = ""):
 
 
 def pct(x, digits=0) -> str:
-    return "n/a" if x is None or pd.isna(x) else f"{x:.{digits}%}"
+    """Percent with half-up rounding, matching what chart tooltips show (0.625 -> 63%)."""
+    if x is None or pd.isna(x):
+        return "n/a"
+    scale = 10 ** digits
+    value = math.floor(float(x) * 100 * scale + 0.5) / scale
+    return f"{value:.{digits}f}%"
 
 
 def signed(x) -> str:
@@ -150,8 +185,21 @@ def style(fig: go.Figure, height=360, y_pct=False, y_title=None, x_title=None) -
     return fig
 
 
+CHART_CONFIG = {
+    "displayModeBar": False,   # no zoom/pan toolbar
+    "scrollZoom": False,       # scrolling the page never zooms a chart
+    "doubleClick": False,
+    "showTips": False,
+    "responsive": True,
+}
+
+
 def show(fig: go.Figure):
-    st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+    """Render a chart as read-only: tap or hover shows values, nothing zooms or drags."""
+    fig.update_layout(dragmode=False, hoverlabel=dict(font_size=13))
+    fig.update_xaxes(fixedrange=True)
+    fig.update_yaxes(fixedrange=True)
+    st.plotly_chart(fig, width="stretch", config=CHART_CONFIG)
 
 
 def reference_line(fig: go.Figure, y: float, label: str = ""):

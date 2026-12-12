@@ -168,7 +168,7 @@ with board_col:
     ply = st.session_state.ply
     flipped = me == "black"
     svg = chess.svg.board(positions[ply], flipped=flipped, lastmove=moves[ply - 1] if ply else None,
-                          size=520, colors=BOARD_COLORS, coordinates=True)
+                          size=None, colors=BOARD_COLORS, coordinates=True)
     if analysed:
         white_share = 50.0 if ply == 0 else engine.win_chance(evals.iloc[ply - 1]["eval_cp"])
         top, bottom = ("#F2F3EF", "#26303B") if flipped else ("#26303B", "#F2F3EF")
@@ -180,14 +180,15 @@ with board_col:
                f'<div style="background:{bottom};flex:1"></div></div>')
     else:
         bar = ""
-    st.markdown(f'<div style="display:flex;gap:8px;max-width:560px">{bar}<div style="flex:1">{svg}</div></div>',
-                unsafe_allow_html=True)
+    st.markdown(f'<div class="cl-board" style="display:flex;gap:8px;max-width:560px">{bar}'
+                f'<div style="flex:1;min-width:0">{svg}</div></div>', unsafe_allow_html=True)
 
-    n = st.columns([1, 1, 1, 1])
-    n[0].button("Start", on_click=go_to, args=(0,), width="stretch", icon=":material/first_page:")
-    n[1].button("Back", on_click=go_to, args=(ply - 1,), width="stretch", icon=":material/chevron_left:")
-    n[2].button("Next", on_click=go_to, args=(ply + 1,), width="stretch", icon=":material/chevron_right:")
-    n[3].button("End", on_click=go_to, args=(total,), width="stretch", icon=":material/last_page:")
+    # A horizontal container stays on one row on phones, unlike columns
+    with st.container(horizontal=True, gap="small"):
+        st.button("", on_click=go_to, args=(0,), width="stretch", icon=":material/first_page:", help="Start")
+        st.button("", on_click=go_to, args=(ply - 1,), width="stretch", icon=":material/chevron_left:", help="Back")
+        st.button("", on_click=go_to, args=(ply + 1,), width="stretch", icon=":material/chevron_right:", help="Next")
+        st.button("", on_click=go_to, args=(total,), width="stretch", icon=":material/last_page:", help="End")
     st.slider("Move", 0, total, key="ply", label_visibility="collapsed")
 
 with side_col:

@@ -38,7 +38,7 @@ for col, row in zip(cols, tc.itertuples()):
         st.metric(
             f"{row.time_class.title()} rating",
             f"{int(row.current_rating):,}",
-            delta="At its peak" if gap >= 0 else f"{-gap} below the peak of {int(row.peak_rating):,}",
+            delta="At its peak" if gap >= 0 else f"Peak {int(row.peak_rating):,}",
             delta_color="off", delta_arrow="off", border=True,
             chart_data=recent if len(recent) > 2 else None, chart_type="line",
         )

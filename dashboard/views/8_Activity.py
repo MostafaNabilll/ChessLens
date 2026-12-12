@@ -87,7 +87,9 @@ fig = go.Figure(go.Heatmap(
 ui.square_cells(fig, rows=7, cols=n_weeks, cell=14)
 fig.update_xaxes(side="top", tickvals=[w for w, _ in month_starts], ticktext=[f"{d:%b}" for _, d in month_starts])
 fig.update_yaxes(tickvals=[0, 2, 4], ticktext=["Mon", "Wed", "Fri"])
-ui.show(fig)
+with st.container(key="calendar"):
+    ui.show(fig)
+ui.scroll_to_end("calendar")
 in_period = int(counts.sum())
 ui.level_legend()
 ui.note(f"{ui.plural(in_period, 'game')} in this period. Hover a square for that day's results.")
@@ -142,7 +144,7 @@ else:
     for tc in table.columns:
         fig.add_trace(go.Bar(
             x=x, y=table[tc], name=tc.title(), marker_color=ui.TC_COLORS.get(tc, ui.NEUTRAL),
-            hovertemplate=f"{tc.title()}: %{{y}}<extra>%{{x}}</extra>",
+            hovertemplate=f"{tc.title()}: %{{y}}<extra></extra>",
         ))
     if len(x) <= 40:
         fig.add_trace(go.Scatter(
@@ -150,7 +152,8 @@ else:
             textposition="top center", hoverinfo="skip", showlegend=False, cliponaxis=False,
         ))
     ui.style(fig, height=320)
-    fig.update_layout(barmode="stack", showlegend=True, bargap=0.25, legend=dict(orientation="h", y=1.14, x=0))
+    fig.update_layout(barmode="stack", showlegend=True, bargap=0.25, legend=dict(orientation="h", y=1.14, x=0),
+                      hovermode="x unified")
     fig.update_xaxes(type="category", tickangle=0, nticks=16 if len(x) > 16 else None)
     fig.update_yaxes(range=[0, totals.max() * 1.18], title=f"Games per {unit}")
     ui.show(fig)
