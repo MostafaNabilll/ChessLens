@@ -144,7 +144,7 @@ if not analysed:
             st.error(f"The analysis stopped with an error: {type(exc).__name__}: {exc}")
             st.stop()
         st.rerun()
-    ui.note("Takes 10 to 30 seconds for most games. Once analyzed, the result is saved for everyone.")
+    ui.note("Takes 10 to 30 seconds for most games.")
 
 
 def go_to(p):
@@ -302,7 +302,7 @@ with side_col:
         best_line = ""
         if kind in BAD and evals.iloc[ply - 1]["best_move"]:
             best_line = (f'<div style="margin-top:8px">Better was <b>{ui.esc(evals.iloc[ply - 1]["best_move"])}</b>'
-                         f' <span style="opacity:.7">(green arrow)</span></div>')
+                         f'</div>')
         card = (f'<div style="display:flex;gap:12px;align-items:center">'
                 f'{badge(kind, 34) if kind else ""}<div>{title}'
                 f'<div style="opacity:.85">{", ".join(details)}</div></div></div>{best_line}')
