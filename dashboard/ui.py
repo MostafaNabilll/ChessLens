@@ -36,6 +36,7 @@ CSS = """
   .cl-strip span { display: block; height: 100%; }
   .cl-strip-legend { font-size: 0.84rem; opacity: 0.72; margin-bottom: 0.5rem; }
   .cl-board svg { width: 100%; height: auto; display: block; }
+  .cl-sum table, .cl-sum tr, .cl-sum td, .cl-sum th { border: none !important; background: transparent !important; }
   @media (max-width: 640px) {
     .block-container { padding-left: 1rem; padding-right: 1rem; padding-top: 3.5rem; }
     .stMarkdown p.cl-answer { font-size: 1.45rem !important; }
