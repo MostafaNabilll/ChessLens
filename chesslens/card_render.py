@@ -5,7 +5,7 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
-from chesslens.card import CardStats, TIME_CLASSES
+from chesslens.card import CardStats
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets" / "card"
 W, H = 1080, 1350
@@ -78,45 +78,32 @@ def render(s: CardStats, username: str) -> bytes:
     img.paste(piece, (650, -6), piece)
 
     # three numbers
-    streak_label = "day in a row" if s.longest_streak == 1 else "days in a row"
+    peak = f"{s.peak_rating:,}" if s.peak_rating else "Unrated"
     numbers = [
         (0, 405, c["ink"], c["light"], f"{s.games:,}", "games played"),
         (405, 270, c["dark"], c["ink"], f"{s.days_played:,}", f"of {s.days_possible:,} days played"),
-        (675, 405, c["light"], c["ink"], f"{s.longest_streak:,}", streak_label),
+        (675, 405, c["light"], c["ink"], peak, f"peak {s.main_class} rating"),
     ]
     for x, w, bg, fg, value, label in numbers:
         d.rectangle([x, 540, x + w - 1, 809], fill=bg)
         d.text((x + 36, 809 - 34), label, font=fitted(d, label, 600, 30, w - 72, 22), fill=fg, anchor="ld")
         d.text((x + 33, 809 - 34 - 44), value, font=fitted(d, value, 800, 128, w - 72, 56), fill=fg, anchor="ls")
 
-    # three tiles
+    # best opening with each colour
     d.rectangle([0, 810, W - 1, 944], fill=c["light"])
-    for x in (405, 675):
-        d.rectangle([x - 3, 810, x - 1, 944], fill=c["ink"])
-    peak = f"{s.peak_rating:,}" if s.peak_rating else "Unrated"
-    tiles = [
-        (0, 405, "Most played", f"{s.main_class.title()}, {s.main_share * 100:.0f}% of games", None),
-        (405, 270, "Peak rating", peak, s.main_class),
-        (675, 405, "Favourite opening", s.opening, f"played {s.opening_games:,} times"),
-    ]
-    for x, w, label, big, small in tiles:
+    d.rectangle([537, 810, 539, 944], fill=c["ink"])
+    for x, color, best in ((0, "white", s.best_white), (540, "black", s.best_black)):
+        label = f"{'Best' if best.win_rate is not None else 'Most played'} opening with {color}"
+        if best.name is None:
+            name, detail = "No games yet", ""
+        elif best.win_rate is None:
+            name, detail = best.name, f"played {best.games:,} {'time' if best.games == 1 else 'times'}"
+        else:
+            name, detail = best.name, f"{best.win_rate * 100:.0f}% won in {best.games:,} games"
         d.text((x + 36, 830), label, font=font(600, 22), fill=c["muted"], anchor="lt")
-        d.text((x + 36, 860), big, font=fitted(d, big, 800, 34, w - 72, 20), fill=c["ink"], anchor="lt")
-        if small:
-            d.text((x + 36, 904), small, font=fitted(d, small, 700, 22, w - 72, 16), fill=c["accent"], anchor="lt")
-    # time-control split bar
-    bx, by, bw, bh = 36, 906, 405 - 72, 18
-    d.rectangle([bx, by, bx + bw, by + bh], fill=c["ink"])
-    shades = {"bullet": c["cal"][4], "blitz": c["cal"][3], "rapid": c["cal"][2], "daily": c["muted"]}
-    order = [s.main_class] + [tc for tc in TIME_CLASSES if tc != s.main_class]
-    cursor = bx + 2
-    inner = bw - 3
-    for tc in order:
-        seg = round(s.class_shares.get(tc, 0) * inner)
-        if seg > 0:
-            d.rectangle([cursor, by + 2, min(cursor + seg - 1, bx + bw - 2), by + bh - 2],
-                        fill=c["dark"] if tc == s.main_class else shades[tc])
-            cursor += seg
+        d.text((x + 36, 860), name, font=fitted(d, name, 800, 34, 540 - 72, 20), fill=c["ink"], anchor="lt")
+        if detail:
+            d.text((x + 36, 904), detail, font=font(700, 22), fill=c["accent"], anchor="lt")
 
     # calendar
     d.rectangle([0, 945, W - 1, 1079], fill=c["ink"])

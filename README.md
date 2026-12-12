@@ -11,7 +11,7 @@ A chess analytics platform that pulls games from chess.com and shows the pattern
 Chess.com gives you a win rate and a rating graph. ChessLens answers the questions behind them. Every page opens with the answer in one plain sentence, then the chart that backs it up.
 
 - **Overview** Current and peak rating per time control, win/draw/loss split, rating over time, streaks, results with white and black, and how often you lose on time
-- **My card** A shareable image of your year in chess: your piece (from the time control you play most) and nickname (from when you play), games, days played, longest streak, peak rating, favourite opening and a calendar. The same fields for every player, so cards can be compared
+- **My card** A shareable image of your year in chess: your piece (from the time control you play most) and nickname (from when you play), games, days played, peak rating, best opening with white and with black, and a calendar. The same fields for every player, so cards can be compared
 - **Activity** A GitHub-style calendar of every day you played, games per day, week or month split by bullet, blitz and rapid, and the time controls you actually play
 - **Losing streaks** Whether losing three in a row makes you lose more
 - **When to play** Your week hour by hour, coloured by how much you play or how often you win, in your own time zone

@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from chesslens.card import MIN_GAMES, card_stats, period_for, short_opening
+from chesslens.card import MIN_GAMES, best_opening, card_stats, period_for, short_opening
 from chesslens.card_render import render
 
 TODAY = pd.Timestamp("2026-12-12")
@@ -20,6 +20,8 @@ def make_games(n, time_classes=("blitz",), start="2026-01-01", end="2026-12-11",
         "time_class": RNG.choice(list(time_classes), n),
         "player_rating": RNG.integers(800, 1800, n) if ratings else [None] * n,
         "opening_family": RNG.choice(list(openings), n),
+        "player_color": RNG.choice(["white", "black"], n),
+        "result": RNG.choice(["win", "loss", "draw"], n, p=[0.5, 0.45, 0.05]),
     })
 
 
@@ -37,7 +39,7 @@ def test_typical_blitz_player():
     s = card_stats(make_games(1200, hours=range(18, 24)), TODAY)
     assert (s.piece, s.nickname) == ("Bishop", "Prime-time")
     assert s.days_played <= s.days_possible
-    assert 1 <= s.longest_streak <= s.days_played
+    assert s.best_white.name and s.best_black.name
     check_renders(s)
 
 
@@ -84,6 +86,24 @@ def test_period_switches_outside_december_and_january():
     assert period_for(pd.Timestamp("2026-12-12")).label == "My 2026 in chess"
     assert period_for(pd.Timestamp("2027-01-20")).label == "My 2026 in chess"
     assert period_for(pd.Timestamp("2026-06-01")).label == "My last 12 months in chess"
+
+
+def test_best_opening_needs_enough_games():
+    g = pd.DataFrame({
+        "player_color": ["white"] * 7,
+        "opening_family": ["Italian Game"] * 5 + ["French Defense"] * 2,
+        "result": ["win", "win", "win", "loss", "loss", "win", "win"],
+    })
+    best = best_opening(g, "white")
+    assert (best.name, best.games, best.win_rate) == ("Italian Game", 5, 0.6)  # French is 100% but only 2 games
+
+
+def test_best_opening_falls_back_to_most_played():
+    g = pd.DataFrame({"player_color": ["black"] * 3, "opening_family": ["Caro Kann Defense"] * 2 + ["French Defense"],
+                      "result": ["loss", "loss", "win"]})
+    best = best_opening(g, "black")
+    assert (best.name, best.games, best.win_rate) == ("Caro-Kann Defense", 2, None)
+    assert best_opening(g, "white").name is None
 
 
 @pytest.mark.parametrize("family,expected", [

@@ -1,8 +1,8 @@
 """Numbers for the shareable year card.
 
 Every card shows the same fields, and each one exists for any player with enough games:
-piece and nickname, games played, days played, longest streak, main time control,
-peak rating and favourite opening, plus a calendar of the period.
+piece and nickname, games played, days played, peak rating, best opening with white
+and with black, plus a calendar of the period.
 """
 from dataclasses import dataclass, field
 
@@ -15,6 +15,7 @@ OPENING_ENDS = {"Defense", "Defence", "Game", "Gambit", "Opening", "Attack", "Sy
 POSSESSIVES = {"Queens": "Queen's", "Kings": "King's", "Birds": "Bird's", "Owens": "Owen's",
                "Alekhines": "Alekhine's", "Philidors": "Philidor's", "Petrovs": "Petrov's"}
 WEEKS = 53
+MIN_OPENING_GAMES = 5  # an opening needs this many games with a colour to count as "best"
 
 
 @dataclass
@@ -25,6 +26,13 @@ class Period:
 
 
 @dataclass
+class BestOpening:
+    name: str | None  # None when the player has no games with this colour
+    games: int
+    win_rate: float | None  # None when no opening has MIN_OPENING_GAMES games: then it is the most played one
+
+
+@dataclass
 class CardStats:
     period: Period
     piece: str
@@ -32,13 +40,11 @@ class CardStats:
     games: int
     days_played: int
     days_possible: int
-    longest_streak: int
     main_class: str
     main_share: float
-    class_shares: dict
     peak_rating: int | None
-    opening: str
-    opening_games: int
+    best_white: "BestOpening"
+    best_black: "BestOpening"
     calendar: list = field(default_factory=list)  # 7 x WEEKS cells, column by column: None outside the period, -1 not yet or before joining, else level 0-4
 
 
@@ -74,12 +80,20 @@ def nickname(games: pd.DataFrame, main_class: str, piece: str) -> str:
     return "Everyday"
 
 
-def longest_streak(days: pd.Series) -> int:
-    d = pd.Series(sorted(pd.Series(days).unique()))
-    if d.empty:
-        return 0
-    runs = d.diff().dt.days.ne(1).cumsum()
-    return int(runs.value_counts().max())
+def best_opening(games: pd.DataFrame, color: str) -> BestOpening:
+    """Highest win rate among openings played MIN_OPENING_GAMES+ times with this colour.
+    Without one, the most played opening with this colour."""
+    g = games[(games["player_color"] == color) & games["opening_family"].notna()]
+    if g.empty:
+        return BestOpening(None, 0, None)
+    by = (g.assign(opening=g["opening_family"].map(short_opening), won=g["result"].eq("win"))
+            .groupby("opening")["won"].agg(["size", "mean"]))
+    enough = by[by["size"] >= MIN_OPENING_GAMES]
+    if enough.empty:
+        top = by.sort_values("size", ascending=False).index[0]
+        return BestOpening(top, int(by.loc[top, "size"]), None)
+    top = enough.sort_values(["mean", "size"], ascending=False).index[0]
+    return BestOpening(top, int(enough.loc[top, "size"]), float(enough.loc[top, "mean"]))
 
 
 def calendar(per_day: pd.Series, period: Period, first_day: pd.Timestamp, today: pd.Timestamp) -> list:
@@ -103,7 +117,8 @@ def calendar(per_day: pd.Series, period: Period, first_day: pd.Timestamp, today:
 
 
 def card_stats(games: pd.DataFrame, today: pd.Timestamp) -> CardStats | None:
-    """`games` needs `when` (local, naive), `time_class`, `player_rating` and `opening_family`.
+    """`games` needs `when` (local, naive), `time_class`, `player_rating`, `player_color`, `result`
+    and `opening_family`.
     Returns None when the period holds fewer than MIN_GAMES games."""
     today = pd.Timestamp(today).normalize()
     period = period_for(today)
@@ -122,8 +137,6 @@ def card_stats(games: pd.DataFrame, today: pd.Timestamp) -> CardStats | None:
     days_possible = (min(today, period.end) - max(period.start, first_day)).days + 1
 
     ratings = pd.to_numeric(g.loc[g["time_class"] == main_class, "player_rating"], errors="coerce").dropna()
-    openings = g["opening_family"].dropna().map(short_opening)
-    top = openings.value_counts()
 
     return CardStats(
         period=period,
@@ -132,12 +145,10 @@ def card_stats(games: pd.DataFrame, today: pd.Timestamp) -> CardStats | None:
         games=len(g),
         days_played=len(per_day),
         days_possible=max(days_possible, len(per_day)),
-        longest_streak=longest_streak(g["day"]),
         main_class=main_class,
         main_share=float(shares.max()),
-        class_shares={tc: float(shares.get(tc, 0.0)) for tc in TIME_CLASSES},
         peak_rating=int(ratings.max()) if len(ratings) else None,
-        opening=str(top.index[0]) if len(top) else "Mixed",
-        opening_games=int(top.iloc[0]) if len(top) else 0,
+        best_white=best_opening(g, "white"),
+        best_black=best_opening(g, "black"),
         calendar=calendar(per_day, period, first_day, today),
     )
