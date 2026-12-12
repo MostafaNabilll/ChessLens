@@ -1,45 +1,31 @@
-{{
-    config(
-        materialized = 'table',
-        schema = 'gold'
-    )
-}}
-
-WITH ordered_games AS (
+-- For every game: how many losses in a row came right before it.
+-- A streak only carries over if the previous game ended less than an hour earlier,
+-- so a bad Monday doesn't make Friday's first game count as "tilted".
+WITH ordered AS (
     SELECT
-        username,
-        game_id,
-        end_at,
-        result,
-        time_class,
-        player_rating,
-        opponent_rating,
-        rating_diff,
-        result_type,
-        -- This creates a new group number every time you win or draw
-        SUM(CASE WHEN result != 'loss' THEN 1 ELSE 0 END) 
-            OVER (PARTITION BY username ORDER BY end_at) AS loss_group
+        username, game_id, end_at, time_class, result, result_type,
+        player_rating, opponent_rating,
+        CASE WHEN result = 'loss' THEN 1 ELSE 0 END AS is_loss,
+        LAG(end_at) OVER (PARTITION BY username ORDER BY end_at) AS prev_end_at
     FROM {{ ref('silver_games') }}
 ),
 
--- Count the streak within each group
-streaks AS (
+grouped AS (
     SELECT
         *,
-        CASE 
-            WHEN result = 'loss' THEN 
-                ROW_NUMBER() OVER (PARTITION BY username, loss_group ORDER BY end_at) - 1
-            ELSE 0
-        END AS loss_streak
-    FROM ordered_games
+        -- A new streak group starts after any non-loss or any break of an hour or more
+        SUM(CASE WHEN is_loss = 0 OR prev_end_at IS NULL OR end_at - prev_end_at >= INTERVAL 1 HOUR THEN 1 ELSE 0 END)
+            OVER (PARTITION BY username ORDER BY end_at ROWS UNBOUNDED PRECEDING) AS streak_group
+    FROM ordered
 ),
 
--- Get the streak BEFORE each game
-with_prior_streak AS (
+running AS (
     SELECT
         *,
-        LAG(loss_streak, 1, 0) OVER (PARTITION BY username ORDER BY end_at) AS consecutive_losses_before
-    FROM streaks
+        SUM(is_loss) OVER (
+            PARTITION BY username, streak_group ORDER BY end_at ROWS UNBOUNDED PRECEDING
+        ) AS losses_through_this_game
+    FROM grouped
 )
 
 SELECT
@@ -51,7 +37,9 @@ SELECT
     result_type,
     player_rating,
     opponent_rating,
-    consecutive_losses_before,
-    -- Flag if tilted (3+ consecutive losses before this game)
-    CASE WHEN consecutive_losses_before >= 3 THEN true ELSE false END AS is_tilted
-FROM with_prior_streak
+    CASE
+        WHEN prev_end_at IS NULL OR end_at - prev_end_at >= INTERVAL 1 HOUR THEN 0
+        ELSE COALESCE(LAG(losses_through_this_game) OVER (PARTITION BY username ORDER BY end_at), 0)
+    END AS consecutive_losses_before,
+    consecutive_losses_before >= 3 AS is_tilted
+FROM running

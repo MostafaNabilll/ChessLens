@@ -1,6 +1,6 @@
 # ChessLens
 
-A chess analytics platform that pulls games from chess.com and reveals patterns the platform doesn't show you. Any chess.com player can enter their username and get a full analysis.
+A chess analytics platform that pulls games from chess.com and reveals patterns the platform doesn't show you. Any chess.com player can enter their username and get a full analysis, and every player's data is kept between visits.
 
 ![Dashboard Overview](docs/dashboard_overview.png)
 
@@ -8,42 +8,41 @@ A chess analytics platform that pulls games from chess.com and reveals patterns 
 
 ## What It Does
 
-Chess.com tells you your win rate and shows a rating graph. ChessLens answers the questions that actually matter:
+Chess.com tells you your win rate and shows a rating graph. ChessLens answers the questions that actually matter, each page opening with a plain-language answer:
 
-- **Am I tilting?** Tracks how consecutive losses affect your next game
-- **When should I play?** Heatmap of win rate by hour and day of week
-- **When should I stop?** How session length impacts your rating
-- **Which openings are working?** Monthly trends with improving/declining detection
-- **Who do I struggle against?** Performance by opponent rating range
-- **What's my best format?** Side-by-side comparison across bullet, blitz, rapid
-- **Game Replay** Step through any game move by move with time spent per move
-- **Stockfish Analysis** On-demand engine evaluation with accuracy score, blunder/mistake/inaccuracy detection, and eval bar
+- **Losing streaks** Does losing three in a row make you lose more?
+- **When to play** Win rate by day and time of day, in your own time zone
+- **Openings** Which openings win, which cost you, and how they trend month to month
+- **Opponents** Your score against stronger and weaker players compared with what the rating gap predicts, plus the players you've faced most
+- **Sessions** How many games in one sitting gains or loses rating
+- **Game review** Step through any game with time spent per move, then run Stockfish for accuracy, a winning-chances graph, and your biggest mistakes with the better move
 
-## Multi-User Support
+## Multi-User
 
-Enter any chess.com username. If it's a new user, ChessLens pulls all their games, runs the transformation pipeline, and builds their dashboard automatically. Returning users can refresh their data from the sidebar.
+Enter any chess.com username. ChessLens downloads every public game in the background, so the page can be refreshed or closed and the work carries on. The username lives in the URL (`?user=hikaru`), so links are shareable and refreshes keep the right player. Returning players are updated automatically when their data is more than 12 hours old, and anyone can check for new games from the sidebar.
+
+Data is stored in MotherDuck in production, so players and Stockfish analyses survive app restarts and redeploys. Locally it's a DuckDB file.
 
 ## Sample Findings (from 1,379 games)
 
-- **No tilt detected.** Win rate after 3+ consecutive losses: 59.5%. Normal win rate: 50.4%. Losing streaks apparently make me focus harder.
 - **Night chess is bad.** Monday night blitz: 14.3% win rate. Tuesday night blitz: 20%. Close the laptop after midnight.
 - **Scotch Game is improving.** Rapid win rate went from 44% in January to 61% in March.
 - **18% of bullet games lost on time.** Nearly one in five.
-- **6-10 game sessions are the sweet spot.** Shorter sessions average -0.9 rating. 6-10 game sessions average +7.1.
 - **14-game win streak.** Had no idea until I ran the query.
 - **51.5% as white, 48.8% as black.** Small gap, consistent with first-move advantage.
 
 ## How It Works
 
-Games come in from the chess.com public API through a Python ingestion script that handles both full backfill and incremental loading. Raw JSON lands in DuckDB, then dbt transforms it through three layers: bronze (raw), silver (cleaned and typed), gold (analytics). Dagster orchestrates the pipeline with a daily schedule. Streamlit serves the dashboard. Stockfish evaluates individual games on demand from the replay page.
+```
+chess.com API --> Python (background job per player) --> raw_games
+                                                            |
+                                   dbt: bronze (view) --> silver (incremental) --> gold (views)
+                                                                                      |
+                                                                    Streamlit <-------+-----> Stockfish (on demand)
+                                         Dagster: daily refresh of every player
+```
 
-```
-chess.com API --> Python --> DuckDB (bronze) --> dbt (silver) --> dbt (gold) --> Streamlit
-                                                                                    |
-                                                                              Stockfish (on-demand)
-                                                     |
-                                               Dagster orchestrates
-```
+A player's first sync downloads every monthly archive. After that only the newest stored month and anything later is fetched, so games from the end of last month aren't missed when the calendar rolls over. dbt then builds silver for that player alone (`--vars '{"username": ...}'`). Gold models are views, so adding a player never rebuilds anyone else's stats. Every view filters by username before any window function runs, so a page only touches that player's rows however many players are stored.
 
 ![dbt Lineage](docs/dbt_lineage.png)
 
@@ -51,157 +50,122 @@ chess.com API --> Python --> DuckDB (bronze) --> dbt (silver) --> dbt (gold) -->
 
 ## Stack
 
-| Layer          | Tool              | Why                                                |
-|----------------|-------------------|----------------------------------------------------|
-| Ingestion      | Python + requests | Direct API calls with rate limiting and backfill   |
-| Storage        | DuckDB            | Fits in memory, no server to manage                |
-| Transformation | dbt-core          | Medallion architecture with 18 tests               |
-| Orchestration  | Dagster           | Asset-based DAG with built-in dbt integration      |
-| Dashboard      | Streamlit + Plotly | 7 pages with filters, charts, and game replay     |
-| Engine         | Stockfish         | Position evaluation, accuracy scoring, move classification |
+| Layer          | Tool                 | Why                                                         |
+|----------------|----------------------|-------------------------------------------------------------|
+| Ingestion      | Python + requests    | Background jobs, incremental by month, capped parallelism   |
+| Storage        | DuckDB / MotherDuck  | DuckDB locally, MotherDuck in production for persistence    |
+| Transformation | dbt-core             | Medallion architecture, incremental silver, 19 tests        |
+| Orchestration  | Dagster              | Daily refresh of every tracked player, dbt integration      |
+| Dashboard      | Streamlit + Plotly   | 7 pages, custom theme, URL-addressable players              |
+| Engine         | Stockfish            | Shared engine process, Lichess accuracy formula             |
 
 ## Data Model
 
 ![ERD](docs/erd.png)
 
+### Raw
+`raw_games` holds chess.com's JSON, one row per game per tracked player. `players` records when each player was last synced and their newest archive month.
+
 ### Bronze
-Raw JSON from the chess.com API. No transformations. Source of truth.
+A view over `raw_games`. No transformations.
 
 ### Silver
-Parsed game records with player perspective applied. Determines which side the player was on, extracts ratings, results, openings, and PGN. Incremental materialization. Multi-user via username column.
+`silver_games`: standard chess only (Chess960 and other variants are dropped), parsed into typed columns from the player's perspective. Incremental with `delete+insert` on `(username, game_id)`, so two tracked players who played each other each keep their own copy.
 
-### Gold
+### Gold (views)
 
-| Model                        | Question                                                 |
-|------------------------------|----------------------------------------------------------|
-| `gold_tilt_analysis`         | Does losing make me lose more?                           |
-| `gold_time_of_day`           | When am I sharpest?                                      |
-| `gold_sessions`              | How many games should I play in one sitting?             |
-| `gold_opening_trends`        | Which openings are improving or declining?               |
-| `gold_opponent_analysis`     | How do I perform against stronger vs weaker opponents?   |
-| `gold_time_control_comparison`| Am I better at blitz or rapid?                          |
+| Model                          | Question                                                    |
+|--------------------------------|-------------------------------------------------------------|
+| `gold_tilt_analysis`           | How many losses in a row came right before each game?       |
+| `gold_time_of_day`             | Game-level times, bucketed in the visitor's time zone       |
+| `gold_sessions`                | How many games should I play in one sitting?                |
+| `gold_opening_summary`         | All-time results per opening                                |
+| `gold_opening_trends`          | Which openings are improving or declining month to month?   |
+| `gold_opponent_analysis`       | Score vs the Elo prediction by opponent strength            |
+| `gold_time_control_comparison` | Ratings, results and favourite opening per time control     |
 
-### Evaluation Cache
-Stockfish results stored in `game_evaluations` table. Populated on demand from the replay page. Not managed by dbt since it's written by the dashboard directly.
+### Engine cache
+`move_evaluations` stores Stockfish results per game, written by the dashboard. Each game is analysed once and shared by everyone who opens it.
 
 ## Setup
 
-### Prerequisites
-- Python 3.10+
-- Stockfish binary (download from [stockfishchess.org](https://stockfishchess.org/download))
-
-### Installation
+### Local
 
 ```bash
 git clone https://github.com/MostafaNabilll/chesslens.git
 cd chesslens
-
 python -m venv venv
 source venv/bin/activate  # Windows: .\venv\Scripts\Activate
-
 pip install -r requirements.txt
 ```
 
-### Stockfish Setup
-
-Download Stockfish and place the binary in the `bin/` directory:
-
-```
-chesslens/
-├── bin/
-│   └── stockfish.exe    # or stockfish on Linux/Mac
-```
-
-### Configuration
-
-Create a `.env` file in the project root:
-
-```
-CHESS_USERNAME=your_chess_com_username
-CHESSLENS_DB_PATH=full/path/to/chesslens/data/chesslens.duckdb
-```
-
-### Run the Dashboard
+Install Stockfish (`apt install stockfish`, `brew install stockfish`, or put the binary in `bin/`), then run from the project root:
 
 ```bash
-cd dashboard
-streamlit run app.py
+streamlit run dashboard/app.py
 ```
 
-Enter any chess.com username. The pipeline runs automatically for new users.
+With no configuration, data goes to `data/chesslens.duckdb`.
 
-### Run the Pipeline Manually
+### Production on Streamlit Community Cloud
+
+1. Create a free account at [motherduck.com](https://motherduck.com) and generate an access token.
+2. In the Streamlit app settings, open **Secrets** and paste:
+   ```toml
+   CHESSLENS_DB_PATH = "md:chesslens"
+   MOTHERDUCK_TOKEN = "your token"
+   ```
+3. Main file: `dashboard/app.py`. `packages.txt` installs Stockfish.
+
+The database and tables are created on first start.
+
+### Command line and Dagster
 
 ```bash
-# Backfill all historical games
-python ingestion/extract.py --backfill --username your_username
+python ingestion/extract.py --username hikaru   # sync one player and build
+python ingestion/extract.py --all               # update every stored player
 
-# Run dbt transformations
-cd dbt_chesslens
-dbt build --full-refresh
-
-# Or use Dagster to orchestrate
-dagster dev -m orchestration.definitions
+cd dbt_chesslens && dbt build                   # run models and tests
+dagster dev -m orchestration.definitions        # daily schedule at 06:00
 ```
 
 ## Project Structure
 
 ```
 chesslens/
-├── ingestion/
-│   └── extract.py                  # Chess.com API ingestion (backfill + incremental)
-├── dbt_chesslens/
-│   ├── models/
-│   │   ├── bronze/
-│   │   │   └── bronze_raw_games.sql
-│   │   ├── silver/
-│   │   │   └── silver_games.sql
-│   │   └── gold/
-│   │       ├── gold_tilt_analysis.sql
-│   │       ├── gold_time_of_day.sql
-│   │       ├── gold_opening_trends.sql
-│   │       ├── gold_opponent_analysis.sql
-│   │       ├── gold_sessions.sql
-│   │       └── gold_time_control_comparison.sql
-│   ├── models/schema.yml           # Column docs and 18 tests
-│   ├── dbt_project.yml
-│   └── profiles.yml
-├── orchestration/
-│   ├── assets.py                   # Dagster assets (ingestion + dbt)
-│   └── definitions.py              # Job, schedule, and resource config
+├── chesslens/                      # Shared code
+│   ├── db.py                       # DuckDB / MotherDuck connections
+│   ├── ingest.py                   # chess.com download, incremental by month
+│   ├── pipeline.py                 # Background sync jobs and dbt runs
+│   └── engine.py                   # Shared Stockfish process and scoring
 ├── dashboard/
-│   ├── app.py                      # Username input, page routing, pipeline trigger
-│   ├── utils.py                    # DB connection, Stockfish evaluation, shared helpers
-│   └── pages/
-│       ├── 1_Overview.py           # Rating cards, streaks, rating progression, win rate by color
-│       ├── 2_Tilt_Tracker.py       # Consecutive loss impact analysis
-│       ├── 3_When_To_Play.py       # Time-of-day heatmap
-│       ├── 4_Opening_Lab.py        # Monthly opening trends
-│       ├── 5_Know_Your_Opponent.py # Performance by opponent strength
-│       ├── 6_Session_Insights.py   # Session length analysis
-│       └── 7_Game_Replay.py        # Move-by-move replay with Stockfish analysis
-├── bin/                            # Stockfish binary (gitignored)
-├── data/                           # DuckDB database (gitignored)
-├── docs/                           # Screenshots and lineage graphs
-├── .env.example
-├── requirements.txt
-└── README.md
+│   ├── app.py                      # Player from URL, sync status, navigation
+│   ├── data.py                     # Cached queries
+│   ├── ui.py                       # Theme helpers and chart styling
+│   ├── static/                     # Self-hosted Schibsted Grotesk
+│   └── views/                      # The seven pages
+├── dbt_chesslens/
+│   ├── models/{bronze,silver,gold}/
+│   ├── models/schema.yml           # Docs and column tests
+│   └── tests/                      # Singular tests
+├── ingestion/extract.py            # Command line entry point
+├── orchestration/                  # Dagster assets and schedule
+├── .streamlit/config.toml          # Theme
+└── requirements.txt
 ```
 
 ## Key Design Decisions
 
-**DuckDB over Spark** - 1,300 games fit in memory. Spark would be overengineering.
+**MotherDuck in production** - Streamlit Cloud's disk is wiped on every restart, which used to delete every player's data. MotherDuck is DuckDB as a service, so the same SQL and dbt adapter work with nothing to rewrite.
 
-**Dagster over Airflow** - Asset model maps to medallion layers. Built-in dbt integration. No Docker needed for local dev.
+**Background jobs, player in the URL** - A backfill can take minutes. Running it in a thread and polling means a refresh or dropped connection no longer loses the player or the work.
 
-**Incremental silver, full-refresh gold** - Silver appends new games without rebuilding. Gold models aggregate across all data so they rebuild each run.
+**Gold as views** - With many players, rebuilding every gold table for each new player doesn't scale and briefly breaks other readers. Views always reflect silver, and DuckDB pushes the username filter below the window functions.
 
-**On-demand Stockfish over batch** - Evaluating all games upfront would take hours. Instead, users trigger analysis per game from the replay page. Results are cached so each game is only evaluated once.
+**Time zones at read time** - "Night chess is bad" only means something in the player's own time zone, so bucketing by hour happens in the dashboard using the browser's time zone.
 
-**Single DuckDB with username column** - Multi-user data stored in one database with username partitioning in every model. Matches how production data platforms work.
+**On-demand Stockfish** - One engine process with a lock, capped at depth 16 or a quarter second per position. Results are cached per game for everyone.
 
 ## Roadmap
-
-- **Accuracy calibration** - fine-tuning the accuracy formula to better match chess.com's CAPS2 scoring
 
 - **Fine-tuned chess coaching model** - Train on top player data to generate personalized recommendations

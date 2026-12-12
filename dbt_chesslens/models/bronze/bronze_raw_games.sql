@@ -1,11 +1,7 @@
-{{ 
-    config(
-        materialized = 'table',
-        schema = 'bronze'
-    )
-}}
-
+-- Raw chess.com JSON, one row per game per player, untouched.
 SELECT
-    *,
-    CURRENT_TIMESTAMP AS ingested_at
+    game_url,
+    game_json,
+    username,
+    ingested_at
 FROM {{ source('raw', 'raw_games') }}

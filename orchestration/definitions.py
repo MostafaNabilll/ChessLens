@@ -1,16 +1,15 @@
-from dagster import Definitions, ScheduleDefinition, define_asset_job
-from dagster_dbt import DbtCliResource
-from .assets import raw_games, chesslens_dbt_assets, DBT_PROJECT_DIR, DBT_PROFILES_DIR
+import shutil
 import sys
 from pathlib import Path
-import shutil
+
+from dagster import Definitions, ScheduleDefinition, define_asset_job
+from dagster_dbt import DbtCliResource
+
+from .assets import DBT_PROFILES_DIR, DBT_PROJECT_DIR, chesslens_dbt_assets, raw_games
 
 chesslens_job = define_asset_job("chesslens_job", selection="*")
 
-chesslens_schedule = ScheduleDefinition(
-    job=chesslens_job,
-    cron_schedule="0 6 * * *",
-)
+chesslens_schedule = ScheduleDefinition(job=chesslens_job, cron_schedule="0 6 * * *")
 
 DBT_EXECUTABLE = shutil.which("dbt") or str(Path(sys.executable).parent / "dbt")
 

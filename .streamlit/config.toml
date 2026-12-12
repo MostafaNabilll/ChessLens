@@ -1,0 +1,81 @@
+[server]
+enableStaticServing = true
+
+[client]
+toolbarMode = "viewer"
+showErrorDetails = "none"
+
+[browser]
+gatherUsageStats = false
+
+[theme]
+font = "Schibsted Grotesk, sans-serif"
+headingFont = "Schibsted Grotesk, sans-serif"
+baseFontSize = 15
+baseRadius = "4px"
+buttonRadius = "4px"
+showWidgetBorder = true
+showSidebarBorder = true
+headingFontWeights = [650, 600, 600, 600, 600, 600]
+headingFontSizes = ["2rem", "1.25rem", "1.0625rem", "1rem", "1rem", "1rem"]
+metricValueFontSize = "1.75rem"
+metricValueFontWeight = 600
+linkUnderline = false
+
+[[theme.fontFaces]]
+family = "Schibsted Grotesk"
+url = "app/static/schibsted-grotesk-latin-400-normal.woff2"
+weight = 400
+
+[[theme.fontFaces]]
+family = "Schibsted Grotesk"
+url = "app/static/schibsted-grotesk-latin-500-normal.woff2"
+weight = 500
+
+[[theme.fontFaces]]
+family = "Schibsted Grotesk"
+url = "app/static/schibsted-grotesk-latin-600-normal.woff2"
+weight = 600
+
+[[theme.fontFaces]]
+family = "Schibsted Grotesk"
+url = "app/static/schibsted-grotesk-latin-700-normal.woff2"
+weight = 700
+
+[theme.light]
+primaryColor = "#3F6B4A"
+backgroundColor = "#F6F7F4"
+secondaryBackgroundColor = "#ECEEE8"
+textColor = "#17202B"
+borderColor = "#D5D9D0"
+linkColor = "#2F5A3A"
+greenColor = "#3F6B4A"
+redColor = "#A8323E"
+grayColor = "#8A9099"
+blueColor = "#3E5C76"
+dataframeHeaderBackgroundColor = "#ECEEE8"
+chartCategoricalColors = ["#3F6B4A", "#3E5C76", "#A8323E", "#B08A3E", "#6E5B8C", "#8A9099"]
+
+[theme.light.sidebar]
+backgroundColor = "#EDEFE9"
+secondaryBackgroundColor = "#E3E6DE"
+borderColor = "#D5D9D0"
+
+[theme.dark]
+primaryColor = "#86B08F"
+backgroundColor = "#1A2027"
+secondaryBackgroundColor = "#232A33"
+textColor = "#E6E8E3"
+borderColor = "#353D47"
+linkColor = "#9CC3A4"
+greenColor = "#86B08F"
+redColor = "#D9737C"
+grayColor = "#8A9099"
+blueColor = "#8FAAC4"
+dataframeHeaderBackgroundColor = "#232A33"
+chartCategoricalColors = ["#86B08F", "#8FAAC4", "#D9737C", "#D2B26A", "#A898C4", "#8A9099"]
+
+[theme.dark.sidebar]
+backgroundColor = "#1F262E"
+secondaryBackgroundColor = "#28303A"
+borderColor = "#353D47"

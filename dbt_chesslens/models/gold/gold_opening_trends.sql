@@ -1,14 +1,8 @@
-{{
-    config(
-        materialized = 'table',
-        schema = 'gold'
-    )
-}}
-
-WITH monthly_stats AS (
+-- Monthly results per opening, compared with the previous month the opening hit 5+ games.
+WITH monthly AS (
     SELECT
         username,
-        opening_family,
+        COALESCE(opening_family, 'Unknown') AS opening_family,
         time_class,
         date_trunc('month', end_at) AS month,
         COUNT(*) AS games_played,
@@ -19,26 +13,19 @@ WITH monthly_stats AS (
     HAVING COUNT(*) >= 5
 ),
 
-with_trends AS (
+with_prev AS (
     SELECT
         *,
         LAG(win_rate) OVER (PARTITION BY username, opening_family, time_class ORDER BY month) AS prev_month_win_rate
-    FROM monthly_stats
+    FROM monthly
 )
 
 SELECT
-    username,
-    opening_family,
-    time_class,
-    month,
-    games_played,
-    win_rate,
-    avg_opponent_rating,
-    prev_month_win_rate,
+    *,
     CASE
         WHEN prev_month_win_rate IS NULL THEN 'new'
         WHEN win_rate > prev_month_win_rate + 0.05 THEN 'improving'
         WHEN win_rate < prev_month_win_rate - 0.05 THEN 'declining'
         ELSE 'stable'
     END AS trend
-FROM with_trends
+FROM with_prev
