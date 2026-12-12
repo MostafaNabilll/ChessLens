@@ -51,6 +51,9 @@ CSS = """
   [class*="st-key-mistake-"] { flex-wrap: nowrap !important; }
   [class*="st-key-mistake-"] > div:first-child { flex: 1 1 auto; min-width: 0; }
   .st-key-board-nav { margin-top: 0.5rem; }
+  /* Metric cards in a row all take the height of the tallest one */
+  [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"]:has(> [data-testid="stMetric"]) { flex: 1 1 auto; }
+  [data-testid="stColumn"] [data-testid="stMetric"] { height: 100%; box-sizing: border-box; }
   @media (max-width: 640px) {
     .block-container { padding-left: 1rem; padding-right: 1rem; padding-top: 3.5rem; }
     .stMarkdown p.cl-answer { font-size: 1.45rem !important; }
@@ -58,9 +61,11 @@ CSS = """
     .stMarkdown p.cl-section { margin-top: 1.5rem; }
     /* Metric cards two per row instead of one per row */
     [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] [data-testid="stMetric"]) {
-      flex-direction: row !important; flex-wrap: wrap !important; gap: 0.5rem !important; }
+      display: grid !important; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 0.5rem !important; }
     [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] [data-testid="stMetric"]) > [data-testid="stColumn"] {
-      flex: 1 1 calc(50% - 0.5rem) !important; min-width: calc(50% - 0.5rem) !important; width: auto !important; }
+      min-width: 0 !important; width: auto !important; }
+    [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] [data-testid="stMetric"]) > [data-testid="stColumn"]:last-child:nth-child(odd) {
+      grid-column: span 2; }
     [data-testid="stMetric"] { padding: 0.65rem 0.75rem; }
     [data-testid="stMetricValue"] { font-size: 1.35rem !important; }
     [data-testid="stMetricLabel"] p { font-size: 0.8rem !important; }

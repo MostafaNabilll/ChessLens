@@ -45,7 +45,7 @@ c[0].metric("Games per week", f"{len(games) / weeks:.0f}", help="Average since y
 c[1].metric("Games per month", f"{len(games) / months:.0f}", help="Average since your first game", border=True)
 c[2].metric("Most in one day", f"{per_day.max():,}", delta=f"{busiest:%d %b %Y}",
             delta_color="off", delta_arrow="off", border=True)
-c[3].metric("Longest run of days", ui.plural(longest_daily_streak(games["day"]), "day"),
+c[3].metric("Longest run", ui.plural(longest_daily_streak(games["day"]), "day"),
             help="Days in a row with at least one game", border=True)
 
 # ---------------------------------------------------------------- GitHub-style calendar
