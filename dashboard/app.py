@@ -104,8 +104,7 @@ def landing():
 
 def progress_screen(username):
     st.markdown(f'<p class="cl-hero">Getting {ui.esc(username)}\'s games.</p>', unsafe_allow_html=True)
-    ui.note("You can leave this page open or come back later. The link in your address bar "
-            "brings you straight back to this player.")
+    ui.note("You can close this page and come back later.")
 
     @st.fragment(run_every=2)
     def poll():
@@ -147,8 +146,7 @@ def error_screen(username, job):
 def no_games_screen(username):
     st.markdown(f'<p class="cl-hero">{ui.esc(username)} has no standard chess games yet.</p>',
                 unsafe_allow_html=True)
-    ui.note("ChessLens reads public live and daily games in standard chess. Variants like "
-            "Chess960 aren't included. Play a few games, then come back.")
+    ui.note("Only standard chess counts, not variants like Chess960.")
     if st.button("Choose a different player"):
         set_player(None)
         st.rerun()

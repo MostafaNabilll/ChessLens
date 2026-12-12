@@ -92,7 +92,7 @@ with st.container(key="calendar"):
 ui.scroll_to_end("calendar")
 in_period = int(counts.sum())
 ui.level_legend()
-ui.note(f"{ui.plural(in_period, 'game')} in this period. Hover a square for that day's results.")
+ui.note(f"{ui.plural(in_period, 'game')} in this period.")
 
 # ---------------------------------------------------------------- volume over time
 ui.section("Games over time")

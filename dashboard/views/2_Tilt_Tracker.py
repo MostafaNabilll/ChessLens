@@ -36,8 +36,7 @@ else:
     ui.answer(question, headline, detail + f" Based on {ui.plural(len(tilted), 'game')} played after a streak.")
 
 ui.section("Win rate by how many losses came right before",
-           "The dotted line is your usual win rate. Bars from three losses on are coloured when they "
-           "have at least 5 games.")
+           "Dotted line: your usual win rate. A streak resets after an hour off.")
 df = df.assign(streak=df["consecutive_losses_before"].clip(upper=5))
 by = df.groupby("streak").agg(games=("won", "size"), win_rate=("won", "mean")).reset_index()
 labels = {0: "No loss", 1: "1", 2: "2", 3: "3", 4: "4", 5: "5 or more"}
@@ -62,12 +61,3 @@ ui.style(fig, height=380, y_pct=True, x_title="Losses in a row before the game")
 fig.update_xaxes(type="category")
 fig.update_yaxes(range=[0, 1.05])
 ui.show(fig)
-
-with st.expander("How this is worked out"):
-    st.write(
-        "Every game is matched with the number of games you lost in a row right before it. "
-        "A streak only carries over if the previous game ended less than an hour earlier, so losses "
-        "from yesterday don't count against today's first game. Games after three or more straight "
-        "losses are compared with all your other games. Bars with fewer than 5 games stay grey "
-        "because they're too small to read anything into."
-    )

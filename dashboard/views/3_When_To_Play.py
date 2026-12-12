@@ -43,7 +43,7 @@ else:
         question,
         f"Your best time is {best['day']} {best['part']}, when you win {ui.pct(best['win_rate'])}. "
         f"Your worst is {worst['day']} {worst['part']}, at {ui.pct(worst['win_rate'])}.",
-        f"Your overall win rate is {ui.pct(overall)}. Times are in your time zone ({ui.local_tz()}).",
+        f"Your overall win rate is {ui.pct(overall)}.",
     )
 
 ui.section("Your week, hour by hour")
@@ -116,5 +116,4 @@ else:
         'background:linear-gradient(90deg,#C4505C,rgba(128,128,128,0.25),#4E7F59)"></span> Winning more</p>',
         unsafe_allow_html=True,
     )
-    ui.note(f"Green hours beat your overall {ui.pct(overall)}, red ones fall short. Faint squares have fewer "
-            f"than {MIN_SLOT_GAMES} games, too few to judge. Hover any square for the full record.")
+    ui.note(f"Faint squares have fewer than {MIN_SLOT_GAMES} games. Times are in {ui.local_tz()}.")

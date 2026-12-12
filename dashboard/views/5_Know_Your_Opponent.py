@@ -42,11 +42,10 @@ else:
     detail = ""
     if not similar.empty and similar["games_played"].sum() >= MIN_GAMES:
         detail = f"Against players within 50 points of you, you win {ui.pct(weighted(similar, 'win_rate'))}. "
-    detail += (f"Based on {ui.plural(int(df['games_played'].sum()), 'game')} of {choice}, using both ratings "
-               "at the time of each game.")
+    detail += f"Based on {ui.plural(int(df['games_played'].sum()), 'game')} of {choice}."
     ui.answer(question, headline, detail)
 
-ui.section("Results by opponent rating", "Tap a bar to see the exact numbers.")
+ui.section("Results by opponent rating")
 labels = [BUCKETS[b] for b in df.index]
 fig = go.Figure()
 for col, name, colour in (("win_rate", "Won", ui.WIN), ("draw_rate", "Drawn", ui.DRAW), ("loss_rate", "Lost", ui.LOSS)):

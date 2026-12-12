@@ -28,11 +28,10 @@ else:
         question,
         f"The {best['opening_family']} is your best opening, won {ui.pct(best['win_rate'])} of the time. "
         f"The {worst['opening_family']} is costing you, at {ui.pct(worst['win_rate'])}.",
-        f"Out of {ui.plural(len(solid), 'opening')} you've played at least {MIN_GAMES} times in {choice}. "
-        "Openings are named the way chess.com tags them, from either side of the board.",
+        f"Out of {ui.plural(len(solid), 'opening')} you've played at least {MIN_GAMES} times in {choice}.",
     )
 
-ui.section("All openings", "Sorted by how often you play them. Click a column to sort.")
+ui.section("All openings")
 latest_trend = (trends[trends["time_class"] == choice].sort_values("month")
                 .groupby("opening_family").tail(1).set_index("opening_family")["trend"])
 table = s.assign(
@@ -55,7 +54,7 @@ st.dataframe(
     },
 )
 
-ui.section("Month by month", "Only months where you played the opening at least 5 times.")
+ui.section("Month by month", "Months with at least 5 games of the opening.")
 t = trends[(trends["time_class"] == choice) & (trends["opening_family"] != "Unknown")]
 options = [o for o in s["opening_family"] if o in set(t["opening_family"])]
 if not options:

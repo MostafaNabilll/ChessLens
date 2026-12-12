@@ -44,10 +44,11 @@ else:
 
 c1, c2, c3 = st.columns(3)
 c1.metric("Sessions", f"{len(df):,}", border=True)
-c2.metric("Games per session", f"{df['games_played'].mean():.1f}", help="Average", border=True)
+c2.metric("Games per session", f"{df['games_played'].mean():.1f}", border=True)
 c3.metric("Sessions that gained rating", ui.pct((df["rating_delta"] > 0).mean()), border=True)
 
-ui.section("Average rating change by session length")
+ui.section("Average rating change by session length",
+           "A session is games in the same time control less than 30 minutes apart.")
 fig = go.Figure(go.Bar(
     x=by["length"].astype(str), y=by["rating"].fillna(0),
     marker_color=[ui.NEUTRAL if s < MIN_SESSIONS else (ui.WIN if r >= 0 else ui.LOSS)
@@ -61,10 +62,3 @@ fig.add_hline(y=0, line_color="rgba(128,128,128,0.6)", line_width=1)
 ui.style(fig, height=360, x_title="Games in the session")
 fig.update_yaxes(rangemode="normal")
 ui.show(fig)
-
-with st.expander("How this is worked out"):
-    st.write(
-        "A session is a run of games in the same time control with less than 30 minutes between them. "
-        "Rating change runs from your rating before the first game to your rating after the last one. "
-        f"Lengths with fewer than {MIN_SESSIONS} sessions stay grey. Daily games aren't included."
-    )

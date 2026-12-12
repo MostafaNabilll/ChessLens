@@ -61,7 +61,7 @@ g["label"] = [
                                        g["opponent_rating"], g["opening_family"])
 ]
 game_id = st.selectbox("Game", g["game_id"], format_func=dict(zip(g["game_id"], g["label"])).get,
-                       key="review_game", help="Your 200 most recent games for these filters")
+                       key="review_game")
 row = g[g["game_id"] == game_id].iloc[0]
 
 pgn_text = data.pgn(user, game_id)
@@ -137,11 +137,11 @@ if not analysed:
                 on_wait=lambda: waiting.caption("Another game is being analyzed. Yours starts right after."),
             )
         except FileNotFoundError:
-            st.error("Stockfish isn't installed. Put stockfish.exe in the bin folder of the project "
-                     "(download it from stockfishchess.org), then try again.")
+            st.error("Game analysis isn't available right now.")
             st.stop()
         except Exception as exc:
-            st.error(f"The analysis stopped with an error: {type(exc).__name__}: {exc}")
+            st.error("The analysis stopped before it finished. Try again in a minute.")
+            print(f"Analysis failed for {game_id}: {type(exc).__name__}: {exc}", flush=True)
             st.stop()
         st.rerun()
     ui.note("Takes 10 to 30 seconds for most games.")
@@ -249,8 +249,11 @@ def board_svg(ply: int, flipped: bool) -> str:
 
 def eval_text(cp: int) -> str:
     if abs(cp) >= engine.MATE_SCORE:
-        return "Mate for White" if cp > 0 else "Mate for Black"
-    return f"{cp / 100:+.1f}"
+        return "White has a forced mate" if cp > 0 else "Black has a forced mate"
+    if abs(cp) < 30:
+        return "The position is equal"
+    side = "White" if cp > 0 else "Black"
+    return f"{side} is better by {abs(cp) / 100:.1f}"
 
 
 with board_col:
@@ -273,7 +276,7 @@ with board_col:
     st.markdown(f'<div class="cl-board" style="display:flex;gap:8px;max-width:560px">{bar}'
                 f'<div style="flex:1;min-width:0">{svg}</div></div>', unsafe_allow_html=True)
     if analysed:
-        ui.note(f"Engine evaluation: {eval_text(cp)} (positive favours White)")
+        ui.note(eval_text(cp))
 
     with st.container(horizontal=True, gap="small"):
         st.button("", key="nav_start", on_click=go_to, args=(0,), width="stretch",
@@ -311,13 +314,13 @@ with side_col:
 
     if analysed and marked is not None and not marked.empty:
         worst = marked.sort_values("win_chance_lost", ascending=False).head(4).sort_values("ply")
-        ui.section("Your biggest mistakes", "Tap one to jump to it.")
+        ui.section("Your biggest mistakes")
         for km in worst.itertuples():
             sym = MOVE_TYPES[km.classification][0]
             st.button(f"{move_name(km.ply)}{sym}, better was {km.best_move}", key=f"km{km.ply}",
                       on_click=go_to, args=(km.ply,), type="tertiary")
 
-    ui.section("Moves", "Tap a move to jump to it.")
+    ui.section("Moves")
 
     def pill_label(p: int) -> str:
         label = move_name(p)
