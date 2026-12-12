@@ -112,8 +112,12 @@ if not analysed:
                 progress=lambda p: bar.progress(p, text=f"Analyzing positions ({p:.0%})"),
                 on_wait=lambda: waiting.caption("Another game is being analyzed. Yours starts right after."),
             )
-        except FileNotFoundError as exc:
-            st.error(str(exc))
+        except FileNotFoundError:
+            st.error("Stockfish isn't installed. Put stockfish.exe in the bin folder of the project "
+                     "(download it from stockfishchess.org), then try again.")
+            st.stop()
+        except Exception as exc:
+            st.error(f"The analysis stopped with an error: {type(exc).__name__}: {exc}")
             st.stop()
         st.rerun()
     ui.note("Takes about a quarter of a second per position, so 20 to 40 seconds for most games. "

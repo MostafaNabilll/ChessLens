@@ -14,18 +14,89 @@ import os
 import shutil
 import threading
 
+import subprocess
+
 import chess
-import chess.engine
 import chess.pgn
 import pandas as pd
 
 from chesslens import db
 
 MATE_SCORE = 10000
-LIMIT = chess.engine.Limit(depth=16, time=0.25)
+DEPTH = 16
+MOVETIME_MS = 250
 
 _engine = None
 _engine_lock = threading.Lock()
+
+
+class EngineError(RuntimeError):
+    pass
+
+
+class Stockfish:
+    """Minimal UCI driver over a plain subprocess.
+
+    python-chess's engine module runs on asyncio, and on Windows Streamlit's event
+    loop policy can't start subprocesses that way. Plain pipes work everywhere.
+    """
+
+    def __init__(self, path: str):
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        self.proc = subprocess.Popen(
+            [path], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            text=True, bufsize=1, creationflags=flags,
+        )
+        self._send("uci")
+        self._wait_for("uciok")
+        self._send("setoption name Threads value 1")
+        self._send("setoption name Hash value 64")
+        self._send("isready")
+        self._wait_for("readyok")
+
+    def _send(self, line: str):
+        try:
+            self.proc.stdin.write(line + "\n")
+            self.proc.stdin.flush()
+        except (BrokenPipeError, OSError) as exc:
+            raise EngineError("Stockfish stopped responding") from exc
+
+    def _wait_for(self, token: str) -> list:
+        lines = []
+        while True:
+            line = self.proc.stdout.readline()
+            if not line:
+                raise EngineError("Stockfish closed unexpectedly")
+            line = line.strip()
+            lines.append(line)
+            if line.startswith(token):
+                return lines
+
+    def analyse(self, board: chess.Board):
+        """Return (centipawns from the side to move's view, best move or None)."""
+        self._send(f"position fen {board.fen()}")
+        self._send(f"go depth {DEPTH} movetime {MOVETIME_MS}")
+        score = None
+        lines = self._wait_for("bestmove")
+        for line in lines:
+            if not line.startswith("info") or " score " not in line:
+                continue
+            parts = line.split()
+            i = parts.index("score")
+            kind, value = parts[i + 1], int(parts[i + 2])
+            if "lowerbound" in parts or "upperbound" in parts:
+                continue
+            score = value if kind == "cp" else (MATE_SCORE if value > 0 else -MATE_SCORE)
+        best_token = lines[-1].split()[1] if len(lines[-1].split()) > 1 else "(none)"
+        best = None if best_token == "(none)" else chess.Move.from_uci(best_token)
+        return (score or 0), best
+
+    def quit(self):
+        try:
+            self._send("quit")
+            self.proc.wait(timeout=2)
+        except Exception:
+            self.proc.kill()
 
 
 def stockfish_path() -> str:
@@ -38,9 +109,8 @@ def stockfish_path() -> str:
 
 def _get_engine():
     global _engine
-    if _engine is None:
-        _engine = chess.engine.SimpleEngine.popen_uci(stockfish_path())
-        _engine.configure({"Threads": 1, "Hash": 64})
+    if _engine is None or _engine.proc.poll() is not None:
+        _engine = Stockfish(stockfish_path())
     return _engine
 
 
@@ -106,10 +176,10 @@ def _evaluate(engine, board: chess.Board):
         return (-MATE_SCORE if board.turn == chess.WHITE else MATE_SCORE), None
     if board.is_game_over():
         return 0, None
-    info = engine.analyse(board, LIMIT)
-    score = info["score"].white().score(mate_score=MATE_SCORE)
-    pv = info.get("pv") or [None]
-    return score, pv[0]
+    score, best = engine.analyse(board)
+    if board.turn == chess.BLACK:
+        score = -score  # Stockfish reports from the side to move; store White's view
+    return score, best
 
 
 def analyse(game_id: str, pgn_text: str, progress=None, on_wait=None) -> pd.DataFrame:
@@ -139,7 +209,7 @@ def analyse(game_id: str, pgn_text: str, progress=None, on_wait=None) -> pd.Data
         for i in range(len(moves) + 1):
             try:
                 score, best = _evaluate(_get_engine(), board)
-            except (chess.engine.EngineError, chess.engine.EngineTerminatedError):
+            except EngineError:
                 _reset_engine()
                 score, best = _evaluate(_get_engine(), board)
             evals.append(score)
