@@ -11,7 +11,8 @@ for p in (str(ROOT), str(Path(__file__).resolve().parent)):
 import pandas as pd
 import streamlit as st
 
-st.set_page_config(page_title="ChessLens", page_icon=":material/chess:", layout="wide")
+st.set_page_config(page_title="ChessLens", page_icon=":material/chess:", layout="wide",
+                   initial_sidebar_state="collapsed")
 
 
 def load_secrets_into_env():
