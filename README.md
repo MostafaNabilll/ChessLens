@@ -30,13 +30,17 @@ When a player comes back and their data is more than 12 hours old, ChessLens fet
 
 In production the data lives in MotherDuck, so players and Stockfish analyses survive restarts and redeploys. Locally it is a single DuckDB file.
 
-## Sample findings (from 1,379 of my games)
+## What a year of my own games shows
 
-- **Night chess is bad.** Monday night blitz: 14.3% win rate. Tuesday night blitz: 20%. Close the laptop after midnight.
-- **The Scotch Game is improving.** My rapid win rate with it went from 44% in January to 61% in March.
-- **18% of my bullet games were lost on time.** Nearly one in five.
-- **A 14-game win streak.** I had no idea until I ran the query.
-- **51.5% wins as white, 48.8% as black.** A small gap, in line with the first-move advantage.
+I played 3,734 games on chess.com in 2026, on 272 of the 337 days since my first game of the year. That includes a 91-day streak and 168 games on 11 December alone. Here is what the data says about me, taken from ChessLens on 13 December 2026.
+
+- **Losing streaks don't tilt me.** After three losses in a row I win 57% of the next game (104 games), against 50% overall. I expected the opposite.
+- **In bullet, the clock beats me more than my opponents' moves do.** 19% of my bullet games end with my time running out. That's about one game in five, and four in ten of my bullet losses. In blitz it's 6%.
+- **Matchmaking does its job.** 1,300 of my 1,353 blitz games were against someone within 50 rating points, and against them I win exactly 50%.
+- **No first-move advantage at my level.** I win 50% with white and 51% with black, over about 1,860 games each.
+- **Streaks are longer than they feel.** My best run was 14 wins in a row, my worst 8 losses.
+
+The patterns I expected, tilt and an edge with white, didn't show up across a full year. The one that did is time: nearly half my bullet losses come from the clock, not the board. That's also the cheapest thing to fix, by playing bullet with an increment or playing less of it.
 
 ## How it works
 
