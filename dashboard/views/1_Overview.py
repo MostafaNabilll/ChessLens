@@ -77,13 +77,17 @@ def longest_run(results: pd.Series, value: str) -> int:
 
 white = games[games["player_color"] == "white"]
 black = games[games["player_color"] == "black"]
-c1, c2, c3, c4 = st.columns(4)
+c1, c2 = st.columns(2)
 c1.metric("Longest winning run", ui.plural(longest_run(games["result"], "win"), "game"), border=True)
 c2.metric("Longest losing run", ui.plural(longest_run(games["result"], "loss"), "game"), border=True)
-c3.metric("Win rate with white", ui.pct((white["result"] == "win").mean()),
-          delta=ui.plural(len(white), "game"), delta_color="off", delta_arrow="off", border=True)
-c4.metric("Win rate with black", ui.pct((black["result"] == "win").mean()),
-          delta=ui.plural(len(black), "game"), delta_color="off", delta_arrow="off", border=True)
+c3, c4 = st.columns(2)
+for col, side, name in ((c3, white, "white"), (c4, black, "black")):
+    counts = side["result"].value_counts()
+    wins, draws, losses = counts.get("win", 0), counts.get("draw", 0), counts.get("loss", 0)
+    with col:
+        st.metric(f"With {name}", f"{ui.wdl_pct(wins, draws, losses)[0]}% won", delta=ui.plural(len(side), "game"),
+                  delta_color="off", delta_arrow="off", border=True)
+        ui.result_strip(wins, draws, losses)
 
 timed = tc[tc["time_class"] != "daily"]
 if not timed.empty:

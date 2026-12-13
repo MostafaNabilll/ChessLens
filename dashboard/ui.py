@@ -51,6 +51,9 @@ CSS = """
   [class*="st-key-mistake-"] { flex-wrap: nowrap !important; }
   [class*="st-key-mistake-"] > div:first-child { flex: 1 1 auto; min-width: 0; }
   .st-key-board-nav { margin-top: 0.5rem; }
+  /* Metric labels and notes wrap instead of being cut off with "..." on narrow cards */
+  [data-testid="stMetricLabel"] *, [data-testid="stMetricDelta"] * { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
+  [data-testid="stMetricDelta"] { height: auto !important; }
   /* Metric cards in a row all take the height of the tallest one */
   [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"]:has(> [data-testid="stMetric"]) { flex: 1 1 auto; }
   [data-testid="stColumn"] [data-testid="stMetric"] { height: 100%; box-sizing: border-box; }
@@ -64,8 +67,6 @@ CSS = """
       display: grid !important; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 0.5rem !important; }
     [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] [data-testid="stMetric"]) > [data-testid="stColumn"] {
       min-width: 0 !important; width: auto !important; }
-    [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] [data-testid="stMetric"]) > [data-testid="stColumn"]:last-child:nth-child(odd) {
-      grid-column: span 2; }
     [data-testid="stMetric"] { padding: 0.65rem 0.75rem; }
     [data-testid="stMetricValue"] { font-size: 1.35rem !important; }
     [data-testid="stMetricLabel"] p { font-size: 0.8rem !important; }
@@ -132,16 +133,21 @@ def split_pct(values) -> list[int]:
     return floors
 
 
-def result_strip(wins: float, draws: float, losses: float, label: str = ""):
-    """A win/draw/loss bar, like the tally at the bottom of a scoresheet.
-    Wins and losses round the same way as pct() everywhere else, and draws take the rest, so the
-    three always add up to 100 and the win rate matches the headline."""
+def wdl_pct(wins: float, draws: float, losses: float) -> tuple[int, int, int]:
+    """Win, draw and loss percentages that always add up to 100. Wins and losses round the same
+    way as pct() everywhere else, and draws take the rest, so the win rate matches the headline."""
     total = (wins + draws + losses) or 1
     half_up = lambda x: math.floor(100 * x / total + 0.5)  # noqa: E731
     w, l = half_up(wins), half_up(losses)
     d = 100 - w - l
     if d < 0:  # no draws and both halves rounded up
         l, d = l + d, 0
+    return w, d, l
+
+
+def result_strip(wins: float, draws: float, losses: float, label: str = ""):
+    """A win/draw/loss bar, like the tally at the bottom of a scoresheet."""
+    w, d, l = wdl_pct(wins, draws, losses)
     label_line = f'<div class="cl-strip-legend" style="margin-bottom:0">{label}</div>' if label else ""
     st.markdown(
         f'<div class="cl-strip" role="img" aria-label="{w}% wins, {d}% draws, {l}% losses">'
