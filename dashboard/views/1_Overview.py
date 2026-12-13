@@ -57,9 +57,12 @@ else:
         hovertemplate="%{x|%d %b %Y, %H:%M}<br>Rating %{y}<extra></extra>",
     ))
     peak = g.loc[g["player_rating"].idxmax()]
+    span = (g["when"].max() - g["when"].min()) or 1
+    where = (peak["when"] - g["when"].min()) / span
+    peak_pos = "top right" if where < 0.15 else "top left" if where > 0.85 else "top center"
     fig.add_trace(go.Scatter(x=[peak["when"]], y=[peak["player_rating"]], mode="markers+text",
                              marker=dict(color=ui.WIN, size=7), text=[f"Peak {peak['player_rating']}"],
-                             textposition="top center", hoverinfo="skip"))
+                             textposition=peak_pos, hoverinfo="skip", cliponaxis=False))
     ui.style(fig, height=340)
     fig.update_yaxes(rangemode="normal")
     ui.show(fig)

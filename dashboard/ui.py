@@ -118,7 +118,7 @@ POLISH = """
   [data-testid="stMetric"] svg { background: transparent !important; }
   [data-testid="stMetric"] svg rect.background { fill: transparent !important; }
   [data-testid="stPlotlyChart"] { background: var(--cl-surface); border: 1px solid var(--cl-border);
-    border-radius: 14px; padding: 12px 8px 12px; box-shadow: var(--cl-shadow); }
+    border-radius: 14px; padding: 0 !important; overflow: hidden; box-shadow: var(--cl-shadow); }
   .cl-strip { border-radius: 999px !important; }
   /* One control style: the selected menu item and option are dark pills (light pills in dark mode) */
   [data-testid="stTopNavLink"] { border-radius: 999px !important; padding: 6px 11px !important; }
@@ -322,7 +322,7 @@ def to_local(series: pd.Series) -> pd.Series:
 def style(fig: go.Figure, height=360, y_pct=False, y_title=None, x_title=None) -> go.Figure:
     fig.update_layout(
         height=height,
-        margin=dict(l=8, r=8, t=16, b=8),
+        margin=dict(l=14, r=14, t=22, b=14),
         showlegend=False,
         bargap=0.35,
         plot_bgcolor="rgba(0,0,0,0)",

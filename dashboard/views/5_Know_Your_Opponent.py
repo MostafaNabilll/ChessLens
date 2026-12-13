@@ -6,11 +6,11 @@ import ui
 
 MIN_GAMES = 10
 BUCKETS = {
-    "much_lower": "200+ below you",
-    "lower": "50 to 200 below",
-    "equal": "Within 50",
-    "higher": "50 to 200 above",
-    "much_higher": "200+ above you",
+    "much_lower": "200+<br>below you",
+    "lower": "50 to 200<br>below",
+    "equal": "Within<br>50",
+    "higher": "50 to 200<br>above",
+    "much_higher": "200+<br>above you",
 }
 
 user = st.session_state.player
@@ -57,13 +57,14 @@ for col, name, colour in (("win_rate", "Won", ui.WIN), ("draw_rate", "Drawn", ui
         hovertemplate=f"{name}: %{{y:.0%}}<extra>%{{customdata:,}} games</extra>",
     ))
 fig.add_trace(go.Scatter(
-    x=labels, y=[1.0] * len(labels), mode="text", text=[f"{int(g):,} games" for g in df["games_played"]],
+    x=labels, y=[1.0] * len(labels), mode="text", text=[f"{int(g):,}<br>games" for g in df["games_played"]],
     textposition="top center", hoverinfo="skip", showlegend=False, cliponaxis=False,
     textfont=dict(size=11, color="rgba(128,128,128,1)"),
 ))
 ui.style(fig, height=380, y_pct=True, x_title="Opponent's rating compared with yours")
-fig.update_layout(barmode="stack", showlegend=True, legend=dict(orientation="h", y=1.16, x=0, traceorder="normal"), bargap=0.3)
-fig.update_yaxes(range=[0, 1.1], tickvals=[0, 0.25, 0.5, 0.75, 1])
+fig.update_layout(barmode="stack", showlegend=True, legend=dict(orientation="h", y=1.2, x=0, traceorder="normal"), bargap=0.3)
+fig.update_yaxes(range=[0, 1.18], tickvals=[0, 0.25, 0.5, 0.75, 1])
+fig.update_xaxes(tickangle=0)
 ui.show(fig)
 
 c1, c2 = st.columns(2)
