@@ -19,6 +19,7 @@ import requests
 
 from chesslens import db
 
+MAX_GAMES = 20_000  # first sync stops after the most recent ~20,000 games
 BASE_URL = "https://api.chess.com/pub"
 HEADERS = {"User-Agent": "ChessLens/2.0 (github.com/MostafaNabilll/chesslens)"}
 USERNAME_PATTERN = re.compile(r"[a-z0-9_-]{3,25}")
@@ -83,6 +84,8 @@ def _create_tables() -> None:
                 last_synced_at TIMESTAMP
             )
         """)
+        # True when the first sync stopped at MAX_GAMES and older archives were skipped
+        conn.execute("ALTER TABLE players ADD COLUMN IF NOT EXISTS capped BOOLEAN")
 
 
 def _get(url: str) -> dict:
@@ -163,21 +166,30 @@ def _insert(incoming: pd.DataFrame, username: str) -> int:
     return after - before
 
 
-def _save_player(username: str, newest_archive) -> None:
+def _save_player(username: str, newest_archive, capped: bool) -> None:
     def write():
         with db.connect() as conn:
             conn.execute("BEGIN")
             conn.execute("DELETE FROM players WHERE username = ?", [username])
             conn.execute(
-                "INSERT INTO players (username, latest_archive, last_synced_at) VALUES (?, ?, now())",
-                [username, newest_archive],
+                "INSERT INTO players (username, latest_archive, last_synced_at, capped) VALUES (?, ?, now(), ?)",
+                [username, newest_archive, capped],
             )
             conn.execute("COMMIT")
     with_retry(write)
 
 
+def was_capped(username: str) -> bool:
+    c = db.query("SELECT bool_or(capped) AS c FROM players WHERE username = ?", [username])["c"].iloc[0]
+    return bool(c) if c is not None and c == c else False  # c == c is False for NaN
+
+
 def sync(username: str, progress=None) -> int:
     """Download new games for one player. Returns how many new games were stored.
+
+    The first sync walks back from the newest month and stops once MAX_GAMES games are stored,
+    so a player with a huge history (60,000+ games) can't flood the database. Later syncs only
+    fetch the newest stored month and anything after it.
 
     progress(done, total, label) is called after each monthly archive.
     """
@@ -185,18 +197,25 @@ def sync(username: str, progress=None) -> int:
     ensure_tables()
     archives = sorted(get_archives(username), key=archive_key)
     since = latest_archive(username)
-    todo = [a for a in archives if since is None or archive_key(a) >= since]
+    if since is None:
+        todo, capped = list(reversed(archives)), False  # newest first
+    else:
+        todo, capped = [a for a in archives if archive_key(a) >= since], was_capped(username)
 
-    added = 0
+    added = seen = 0
     for i, archive_url in enumerate(todo):
         if progress:
             progress(i, len(todo), archive_label(archive_url))
         games = _get(archive_url).get("games", [])
         added += insert_games(games, username)
+        seen += len(games)
         time.sleep(0.2)  # chess.com asks for serial, unhurried requests
+        if since is None and seen >= MAX_GAMES and i < len(todo) - 1:
+            capped = True
+            break
 
     newest = archive_key(archives[-1]) if archives else since
-    _save_player(username, newest)
+    _save_player(username, newest, capped)
     if progress:
         progress(len(todo), len(todo), "")
     return added

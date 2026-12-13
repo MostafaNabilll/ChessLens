@@ -17,7 +17,7 @@ Chess.com gives you a win rate and a rating graph. ChessLens answers the questio
 - **Activity** A GitHub-style calendar of the days you played, and games per day, week or month split by bullet, blitz and rapid
 - **Losing streaks** Whether losing three in a row makes your next game worse
 - **When to play** Your week hour by hour, coloured by how much you play or how often you win, in your own time zone
-- **Openings** Which openings win, which cost you, and how each one changes month to month
+- **Openings** Which openings win and which cost you, with white and with black, and how each one changes month to month
 - **Opponents** How you do against lower, similar and higher rated players, and the people you've faced most
 - **Sessions** How many games in one sitting gains or loses you rating
 - **Game review** Replay any game with the time spent on each move, then run Stockfish on it. Each move gets a badge on the board (best, excellent, good, inaccuracy, mistake, blunder), mistakes show the better move as an arrow, and you get a scoresheet, a list of your mistakes, an accuracy summary and a winning-chances graph

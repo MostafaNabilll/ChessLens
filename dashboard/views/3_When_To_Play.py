@@ -6,7 +6,7 @@ import streamlit as st
 import data
 import ui
 
-MIN_GAMES = 8
+MIN_GAMES = 30  # a day-and-time slot needs this many games (or 2% of all games, if more) to be compared
 MIN_SLOT_GAMES = 4
 DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 PARTS = ["morning", "afternoon", "evening", "night"]
@@ -30,12 +30,13 @@ df = df.assign(
 overall = df["won"].mean()
 
 cells = df.groupby(["day", "part"], observed=False).agg(games=("won", "size"), win_rate=("won", "mean")).reset_index()
-solid = cells[cells["games"] >= MIN_GAMES]
+min_games = max(MIN_GAMES, round(0.02 * len(df)))
+solid = cells[cells["games"] >= min_games]
 
 question = "When do you play your best chess?"
 if len(solid) < 2:
     ui.answer(question, "Not enough games yet to compare times of day.",
-              f"Each day and time slot needs at least {MIN_GAMES} games.")
+              f"A day and time slot needs at least {min_games} games before it's compared.")
 else:
     best = solid.loc[solid["win_rate"].idxmax()]
     worst = solid.loc[solid["win_rate"].idxmin()]
@@ -43,7 +44,8 @@ else:
         question,
         f"Your best time is {best['day']} {best['part']}, when you win {ui.pct(best['win_rate'])}. "
         f"Your worst is {worst['day']} {worst['part']}, at {ui.pct(worst['win_rate'])}.",
-        f"Your overall win rate is {ui.pct(overall)}.",
+        f"Your overall win rate is {ui.pct(overall)}. Those two slots have {int(best['games']):,} and "
+        f"{int(worst['games']):,} games; slots with fewer than {min_games} are left out.",
     )
 
 ui.section("Your week, hour by hour")

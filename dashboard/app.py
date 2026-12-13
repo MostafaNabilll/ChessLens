@@ -170,6 +170,8 @@ def sidebar(username, status):
     sb.markdown('<p class="cl-wordmark">ChessLens</p>', unsafe_allow_html=True)
     sb.markdown(f'<p class="cl-player">{ui.esc(username)}</p>', unsafe_allow_html=True)
     sb.caption(f"{status['games']:,} games, updated {humanize_age(status['synced_at'])}")
+    if status.get("capped"):
+        sb.caption("This player has a very long history, so only their most recent games are loaded.")
 
     job = pipeline.get_job(username)
     if job and job.running:

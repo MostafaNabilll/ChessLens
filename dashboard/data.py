@@ -43,7 +43,12 @@ def status(username: str) -> dict:
         t = db.query("SELECT max(last_synced_at) AS t FROM players WHERE username = ?", [username])["t"].iloc[0]
     except Exception:
         t = None
-    return {"games": int(n), "synced_at": None if pd.isna(t) else pd.Timestamp(t)}
+    try:  # the capped column only exists once a sync has run on the new code
+        c = db.query("SELECT bool_or(capped) AS c FROM players WHERE username = ?", [username])["c"].iloc[0]
+        capped = bool(c) if not pd.isna(c) else False
+    except Exception:
+        capped = False
+    return {"games": int(n), "synced_at": None if pd.isna(t) else pd.Timestamp(t), "capped": capped}
 
 
 def version(username: str) -> str:

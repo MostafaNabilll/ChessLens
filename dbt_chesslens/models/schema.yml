@@ -131,8 +131,10 @@ models:
         description: "Player rating minus opponent rating"
 
   - name: gold_opening_trends
-    description: "Monthly opening performance with trend detection"
+    description: "Monthly opening performance per colour with trend detection"
     columns:
+      - name: player_color
+        description: "The player's colour in these games"
       - name: opening_family
         description: "Shortened opening name used for grouping"
       - name: time_class
@@ -226,8 +228,10 @@ models:
       - name: most_played_opening
         description: "Opening family with the most games in this time control"
   - name: gold_opening_summary
-    description: "All-time results per opening family and time control"
+    description: "All-time results per opening family, colour and time control"
     columns:
+      - name: player_color
+        description: "The player's colour in these games (opening names describe both sides' moves)"
       - name: opening_family
         description: "Opening name without move-specific variations ('Unknown' when chess.com gave none)"
         tests:

@@ -97,7 +97,7 @@ def render(s: CardStats, username: str) -> bytes:
         name = top.name or "No games yet"
         detail = f"played {top.games:,} {'time' if top.games == 1 else 'times'}, {math.floor(top.win_rate * 100 + 0.5)}% won" \
             if top.name else ""
-        d.text((x + 36, 830), f"Most played with {color}", font=font(600, 22), fill=c["muted"], anchor="lt")
+        d.text((x + 36, 830), f"Most common with {color}", font=font(600, 22), fill=c["muted"], anchor="lt")
         d.text((x + 36, 860), name, font=fitted(d, name, 800, 34, 540 - 72, 20), fill=c["ink"], anchor="lt")
         if detail:
             d.text((x + 36, 904), detail, font=font(700, 22), fill=c["accent"], anchor="lt")

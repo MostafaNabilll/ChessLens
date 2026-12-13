@@ -13,26 +13,33 @@ trends = data.table("gold_opening_trends", user, version)
 
 counts = summary.groupby("time_class")["games_played"].sum()
 choice = ui.time_class_picker(summary["time_class"], key="opening_tc", default=counts.idxmax() if len(counts) else None)
-s = summary[(summary["time_class"] == choice) & (summary["opening_family"] != "Unknown")]
+color = st.segmented_control("Colour", ["white", "black"], default="white", key="opening_color",
+                             format_func=lambda c: f"With {c}", label_visibility="collapsed") or "white"
+s = summary[(summary["time_class"] == choice) & (summary["player_color"] == color)
+            & (summary["opening_family"] != "Unknown")]
 s = s.sort_values("games_played", ascending=False)
 solid = s[s["games_played"] >= MIN_GAMES]
 
-question = "Which openings are working for you?"
+question = f"Which openings are working for you with {color}?"
 if len(solid) < 2:
     ui.answer(question, "Not enough games per opening yet to compare them.",
-              f"An opening needs {MIN_GAMES} games in this time control before it's compared.")
+              f"An opening needs {MIN_GAMES} games with {color} in this time control before it's compared.")
 else:
     best = solid.loc[solid["win_rate"].idxmax()]
     worst = solid.loc[solid["win_rate"].idxmin()]
+    top = solid.iloc[0]
     ui.answer(
         question,
-        f"The {best['opening_family']} is your best opening, won {ui.pct(best['win_rate'])} of the time. "
-        f"The {worst['opening_family']} is costing you, at {ui.pct(worst['win_rate'])}.",
-        f"Out of {ui.plural(len(solid), 'opening')} you've played at least {MIN_GAMES} times in {choice}.",
+        f"You do best in the {best['opening_family']}, winning {ui.pct(best['win_rate'])}, "
+        f"and worst in the {worst['opening_family']}, at {ui.pct(worst['win_rate'])}.",
+        f"Your most common opening with {color} is the {top['opening_family']} "
+        f"({ui.plural(int(top['games_played']), 'game')}). Out of {ui.plural(len(solid), 'opening')} "
+        f"reached at least {MIN_GAMES} times. Opening names describe both players' moves, "
+        f"so some of these are your opponent's choice.",
     )
 
 ui.section("All openings")
-latest_trend = (trends[trends["time_class"] == choice].sort_values("month")
+latest_trend = (trends[(trends["time_class"] == choice) & (trends["player_color"] == color)].sort_values("month")
                 .groupby("opening_family").tail(1).set_index("opening_family")["trend"])
 table = s.assign(
     trend=s["opening_family"].map(latest_trend).fillna("").str.replace("new", "").str.capitalize(),
@@ -55,7 +62,8 @@ st.dataframe(
 )
 
 ui.section("Month by month", "Months with at least 5 games of the opening.")
-t = trends[(trends["time_class"] == choice) & (trends["opening_family"] != "Unknown")]
+t = trends[(trends["time_class"] == choice) & (trends["player_color"] == color)
+           & (trends["opening_family"] != "Unknown")]
 options = [o for o in s["opening_family"] if o in set(t["opening_family"])]
 if not options:
     ui.note("No opening has reached 5 games in a single month yet.")
