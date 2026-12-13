@@ -138,18 +138,27 @@ POLISH = """
   /* Top bar: menu centred, player in the top right corner */
   [data-testid="stToolbar"] .rc-overflow { flex: 0 1 auto !important; width: calc(100% - 380px) !important;
     margin: 0 auto !important; justify-content: center !important; }
-  .cl-userchip { position: fixed; top: 9px; right: 58px; z-index: 999991; display: flex; align-items: center; gap: 8px;
-    padding: 4px 12px 4px 4px; border-radius: 999px; background: var(--cl-surface); border: 1px solid var(--cl-border);
-    box-shadow: var(--cl-shadow); max-width: 180px; }
-  @media (min-width: 641px) { [data-testid="stSidebar"] .stMarkdown p.cl-player { display: none; } }
+  .st-key-cl-userchip { position: fixed; top: 9px; right: 58px; z-index: 999991; width: auto !important; }
+  .st-key-cl-userchip button { display: flex; align-items: center; gap: 8px; min-height: 0 !important;
+    padding: 4px 12px 4px 4px !important; border-radius: 999px !important; background: var(--cl-surface) !important;
+    border: 1px solid var(--cl-border) !important; box-shadow: var(--cl-shadow); max-width: 190px; }
+  .st-key-cl-userchip button::before { width: 28px; height: 28px; flex: 0 0 28px; border-radius: 50%;
+    background: var(--cl-avatar); color: var(--cl-ink); font-size: 0.72rem; font-weight: 700;
+    display: flex; align-items: center; justify-content: center; }
+  .st-key-cl-userchip button p { font-weight: 600; font-size: 0.88rem; color: var(--cl-ink); white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; margin: 0; }
+  .st-key-cl-userchip button [data-testid="stIconMaterial"] { font-size: 1.05rem; color: var(--cl-muted); }
+  [data-testid="stPopoverBody"] { border-radius: 14px !important; border: 1px solid var(--cl-border) !important;
+    box-shadow: var(--cl-shadow), 0 18px 40px -20px rgba(0,0,0,.35) !important; min-width: 260px; }
+  [data-testid="stPopoverBody"] p.cl-player { font-weight: 600; margin: 0; }
+  [data-testid="stPopoverBody"] button { border-radius: 999px !important; }
   [data-testid="stSelectbox"] [data-baseweb="select"] > div { border-radius: 12px !important;
     background: var(--cl-surface) !important; border: 1px solid var(--cl-border) !important; }
-  .cl-userchip .cl-avatar { width: 28px; height: 28px; font-size: 0.72rem; }
-  .cl-userchip b { font-weight: 600; font-size: 0.88rem; color: var(--cl-ink); white-space: nowrap; overflow: hidden;
-    text-overflow: ellipsis; }
   @media (max-width: 640px) {
-    .cl-userchip { padding: 3px; right: 50px; top: 8px; }
-    .cl-userchip b { display: none; }
+    .st-key-cl-userchip { right: 50px; top: 8px; }
+    .st-key-cl-userchip button { padding: 3px !important; width: 36px !important; min-width: 0 !important; justify-content: center; }
+    .st-key-cl-userchip button > * { display: none !important; }
+    .st-key-cl-userchip button p, .st-key-cl-userchip button [data-testid="stIconMaterial"] { display: none; }
     [data-testid="stToolbar"] .rc-overflow { width: auto !important; }
   }
   /* Sidebar */

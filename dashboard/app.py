@@ -193,32 +193,39 @@ def humanize_age(ts) -> str:
 def sidebar(username, status):
     sb = st.sidebar
     sb.markdown('<p class="cl-wordmark">ChessLens</p>', unsafe_allow_html=True)
-    sb.markdown(f'<p class="cl-player">{ui.esc(username)}</p>', unsafe_allow_html=True)
-    st.html(f'<div class="cl-userchip" title="{ui.esc(username)}"><span class="cl-avatar">'
-            f'{ui.esc(ui.initials(username))}</span><b>{ui.esc(username)}</b></div>')
     sb.caption(f"{status['games']:,} games, updated {humanize_age(status['synced_at'])}")
-    if status.get("capped"):
-        sb.caption("This player has a very long history, so only their most recent games are loaded.")
-
-    job = pipeline.get_job(username)
-    if job and job.running:
-        sb.caption("Checking chess.com for new games…")
-    else:
-        if job and job.state == "error":
-            sb.caption("The last update failed. Your existing games are still here.")
-        recent = status["synced_at"] is not None and \
-            (pd.Timestamp.now() - status["synced_at"]).total_seconds() < MANUAL_REFRESH_MINUTES * 60
-        if sb.button("Check for new games", width="stretch", disabled=recent,
-                     help="Updated in the last few minutes" if recent else None):
-            pipeline.start_sync(username)
-            st.rerun()
-
-    if sb.button("Change player", width="stretch"):
-        set_player(None)
-        st.rerun()
-    sb.markdown(f"[Profile on chess.com](https://www.chess.com/member/{username})")
     sb.divider()
     sb.caption(f"[Source code]({GITHUB_URL})  \n[How it was built]({ARTICLE_URL})")
+
+
+def user_menu(username, status):
+    """The username chip at the top right. Clicking it opens the player's actions."""
+    initials = ui.initials(username).replace("\\", "").replace('"', "")
+    st.html(f'<style>.st-key-cl-userchip button::before {{ content: "{initials}"; }}</style>')
+    with st.container(key="cl-userchip"):
+        with st.popover(username):
+            st.markdown(f'<p class="cl-player">{ui.esc(username)}</p>', unsafe_allow_html=True)
+            st.caption(f"{status['games']:,} games, updated {humanize_age(status['synced_at'])}")
+            if status.get("capped"):
+                st.caption("This player has a very long history, so only their most recent games are loaded.")
+
+            job = pipeline.get_job(username)
+            if job and job.running:
+                st.caption("Checking chess.com for new games…")
+            else:
+                if job and job.state == "error":
+                    st.caption("The last update failed. Your existing games are still here.")
+                recent = status["synced_at"] is not None and \
+                    (pd.Timestamp.now() - status["synced_at"]).total_seconds() < MANUAL_REFRESH_MINUTES * 60
+                if st.button("Check for new games", width="stretch", disabled=recent,
+                             help="Updated in the last few minutes" if recent else None):
+                    pipeline.start_sync(username)
+                    st.rerun()
+
+            if st.button("Change player", width="stretch"):
+                set_player(None)
+                st.rerun()
+            st.markdown(f"[Profile on chess.com](https://www.chess.com/member/{username})")
 
 
 # ---------------------------------------------------------------- routing
@@ -264,6 +271,7 @@ if job and job.state == "done" and st.session_state.get("seen_job") != (player, 
 
 st.session_state.player_status = status
 sidebar(player, status)
+user_menu(player, status)
 
 if job and job.running:
     @st.fragment(run_every=5)
