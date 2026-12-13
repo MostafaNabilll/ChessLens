@@ -85,9 +85,8 @@ for col, side, name in ((c3, white, "white"), (c4, black, "black")):
     counts = side["result"].value_counts()
     wins, draws, losses = counts.get("win", 0), counts.get("draw", 0), counts.get("loss", 0)
     with col:
-        st.metric(f"With {name}", f"{ui.wdl_pct(wins, draws, losses)[0]}% won", delta=ui.plural(len(side), "game"),
-                  delta_color="off", delta_arrow="off", border=True)
-        ui.result_strip(wins, draws, losses)
+        st.metric(f"With {name}", f"{ui.wdl_pct(wins, draws, losses)[0]}% won", border=True)
+        ui.result_strip(wins, draws, losses, label=ui.plural(len(side), "game"))
 
 timed = tc[tc["time_class"] != "daily"]
 if not timed.empty:
