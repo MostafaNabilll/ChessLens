@@ -192,8 +192,9 @@ def humanize_age(ts) -> str:
 def sidebar(username, status):
     sb = st.sidebar
     sb.markdown('<p class="cl-wordmark">ChessLens</p>', unsafe_allow_html=True)
-    sb.html(f'<div class="cl-user"><span class="cl-avatar">{ui.esc(ui.initials(username))}</span>'
-            f'<b>{ui.esc(username)}</b></div>')
+    sb.markdown(f'<p class="cl-player">{ui.esc(username)}</p>', unsafe_allow_html=True)
+    st.html(f'<div class="cl-userchip" title="{ui.esc(username)}"><span class="cl-avatar">'
+            f'{ui.esc(ui.initials(username))}</span><b>{ui.esc(username)}</b></div>')
     sb.caption(f"{status['games']:,} games, updated {humanize_age(status['synced_at'])}")
     if status.get("capped"):
         sb.caption("This player has a very long history, so only their most recent games are loaded.")

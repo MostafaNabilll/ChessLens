@@ -121,7 +121,7 @@ POLISH = """
     border-radius: 14px; padding: 12px 8px 12px; box-shadow: var(--cl-shadow); }
   .cl-strip { border-radius: 999px !important; }
   /* One control style: the selected menu item and option are dark pills (light pills in dark mode) */
-  [data-testid="stTopNavLink"] { border-radius: 999px !important; padding: 6px 14px !important; }
+  [data-testid="stTopNavLink"] { border-radius: 999px !important; padding: 6px 11px !important; }
   [data-testid="stTopNavLink"][aria-current="page"] { background: var(--cl-pill) !important; }
   [data-testid="stTopNavLink"][aria-current="page"] * { color: var(--cl-pill-ink) !important; }
   [data-testid="stButtonGroup"] button { border-radius: 999px !important; margin-right: 4px !important;
@@ -135,6 +135,23 @@ POLISH = """
   [data-testid="stTextInputRootElement"] { border-radius: 12px !important; background: var(--cl-surface) !important;
     border: 1px solid var(--cl-border) !important; }
   [data-testid="stTextInputRootElement"] input { background: var(--cl-surface) !important; }
+  /* Top bar: menu centred, player in the top right corner */
+  [data-testid="stToolbar"] .rc-overflow { flex: 0 1 auto !important; width: calc(100% - 380px) !important;
+    margin: 0 auto !important; justify-content: center !important; }
+  .cl-userchip { position: fixed; top: 9px; right: 58px; z-index: 999991; display: flex; align-items: center; gap: 8px;
+    padding: 4px 12px 4px 4px; border-radius: 999px; background: var(--cl-surface); border: 1px solid var(--cl-border);
+    box-shadow: var(--cl-shadow); max-width: 180px; }
+  @media (min-width: 641px) { [data-testid="stSidebar"] .stMarkdown p.cl-player { display: none; } }
+  [data-testid="stSelectbox"] [data-baseweb="select"] > div { border-radius: 12px !important;
+    background: var(--cl-surface) !important; border: 1px solid var(--cl-border) !important; }
+  .cl-userchip .cl-avatar { width: 28px; height: 28px; font-size: 0.72rem; }
+  .cl-userchip b { font-weight: 600; font-size: 0.88rem; color: var(--cl-ink); white-space: nowrap; overflow: hidden;
+    text-overflow: ellipsis; }
+  @media (max-width: 640px) {
+    .cl-userchip { padding: 3px; right: 50px; top: 8px; }
+    .cl-userchip b { display: none; }
+    [data-testid="stToolbar"] .rc-overflow { width: auto !important; }
+  }
   /* Sidebar */
   [data-testid="stSidebar"] { background: var(--cl-sidebar) !important; border-right: 1px solid var(--cl-border); }
   [data-testid="stSidebar"] button[data-testid^="stBaseButton-secondary"] { border-radius: 999px !important;
