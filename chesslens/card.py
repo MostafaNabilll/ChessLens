@@ -16,6 +16,7 @@ POSSESSIVES = {"Queens": "Queen's", "Kings": "King's", "Birds": "Bird's", "Owens
                "Alekhines": "Alekhine's", "Philidors": "Philidor's", "Petrovs": "Petrov's"}
 WEEKS = 53
 MIN_OPENING_GAMES = 5  # an opening needs this many games with a colour to count as "best"
+MIN_OPENING_SHARE = 0.05  # ...and at least this share of that colour's games, so a side line never wins
 
 
 @dataclass
@@ -80,19 +81,33 @@ def nickname(games: pd.DataFrame, main_class: str, piece: str) -> str:
     return "Everyday"
 
 
+def wilson_lower(wins: float, games: float, z: float = 1.96) -> float:
+    """Lowest win rate we can be 95% sure of. Few games pull it down, so a lucky 3 out of 3
+    ranks below 600 wins out of 1,000."""
+    if games == 0:
+        return 0.0
+    p = wins / games
+    centre = p + z * z / (2 * games)
+    margin = z * ((p * (1 - p) + z * z / (4 * games)) / games) ** 0.5
+    return (centre - margin) / (1 + z * z / games)
+
+
 def best_opening(games: pd.DataFrame, color: str) -> BestOpening:
-    """Highest win rate among openings played MIN_OPENING_GAMES+ times with this colour.
+    """The opening with this colour whose win rate is highest once sample size is accounted for
+    (Wilson lower bound), among openings played at least MIN_OPENING_GAMES times and
+    MIN_OPENING_SHARE of the games with that colour.
     Without one, the most played opening with this colour."""
     g = games[(games["player_color"] == color) & games["opening_family"].notna()]
     if g.empty:
         return BestOpening(None, 0, None)
     by = (g.assign(opening=g["opening_family"].map(short_opening), won=g["result"].eq("win"))
-            .groupby("opening")["won"].agg(["size", "mean"]))
-    enough = by[by["size"] >= MIN_OPENING_GAMES]
+            .groupby("opening")["won"].agg(["size", "sum", "mean"]))
+    enough = by[by["size"] >= max(MIN_OPENING_GAMES, MIN_OPENING_SHARE * len(g))].copy()
     if enough.empty:
         top = by.sort_values("size", ascending=False).index[0]
         return BestOpening(top, int(by.loc[top, "size"]), None)
-    top = enough.sort_values(["mean", "size"], ascending=False).index[0]
+    enough["score"] = [wilson_lower(w, n) for w, n in zip(enough["sum"], enough["size"])]
+    top = enough.sort_values(["score", "size"], ascending=False).index[0]
     return BestOpening(top, int(enough.loc[top, "size"]), float(enough.loc[top, "mean"]))
 
 

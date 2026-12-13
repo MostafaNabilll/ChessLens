@@ -98,6 +98,17 @@ def test_best_opening_needs_enough_games():
     assert (best.name, best.games, best.win_rate) == ("Italian Game", 5, 0.6)  # French is 100% but only 2 games
 
 
+def test_best_opening_prefers_a_big_sample_over_a_lucky_small_one():
+    g = pd.DataFrame({
+        "player_color": ["white"] * 1060,
+        "opening_family": ["Italian Game"] * 1000 + ["Kings Gambit"] * 20 + ["London System"] * 40,
+        "result": ["win"] * 600 + ["loss"] * 400 + ["win"] * 20 + ["win"] * 30 + ["loss"] * 10,
+    })
+    best = best_opening(g, "white")
+    # The 20/20 and 30/40 lines are each under 5% of white games, so neither counts as "best"
+    assert (best.name, best.games) == ("Italian Game", 1000)
+
+
 def test_best_opening_falls_back_to_most_played():
     g = pd.DataFrame({"player_color": ["black"] * 3, "opening_family": ["Caro Kann Defense"] * 2 + ["French Defense"],
                       "result": ["loss", "loss", "win"]})
