@@ -1,40 +1,46 @@
 # ChessLens
 
-A chess analytics platform that pulls games from chess.com and shows the patterns chess.com doesn't. Enter any chess.com username and get a full breakdown of how you play, on desktop or phone. Every player's games and analyses are kept between visits.
+ChessLens shows the patterns in your chess.com games that chess.com doesn't. Type any chess.com username and you get a full breakdown of how that player plays: when they win, which openings work for them, how they react to a losing streak. It works on desktop and phone, and every player's games and engine analyses are saved between visits.
+
+**Live app:** [chesslensanalysis.streamlit.app](https://chesslensanalysis.streamlit.app)
 
 ![Dashboard Overview](docs/dashboard_overview.png)
 
 ![Game Review](docs/dashboard_review.png)
 
-## What It Does
+## What it does
 
-Chess.com gives you a win rate and a rating graph. ChessLens answers the questions behind them. Every page opens with the answer in one plain sentence, then the chart that backs it up.
+Chess.com gives you a win rate and a rating graph. ChessLens answers the questions behind them. Every page opens with the answer in one plain sentence, followed by the chart that backs it up.
 
-- **Overview** Current and peak rating per time control, win/draw/loss split, rating over time, streaks, results with white and black, and how often you lose on time
-- **My card** A shareable image of your year in chess: your piece (from the time control you play most) and nickname (from when you play), games, days played, peak rating, best opening with white and with black, and a calendar. The same fields for every player, so cards can be compared
-- **Activity** A GitHub-style calendar of every day you played, games per day, week or month split by bullet, blitz and rapid, and the time controls you actually play
-- **Losing streaks** Whether losing three in a row makes you lose more
+- **Overview** Current and peak rating per time control, wins, draws and losses, rating over time, streaks, results with white and with black, and how often you lose on time
+- **My card** A shareable image of your year in chess. Your piece comes from the time control you play most and your nickname from the hours you play. It also shows games, days played, peak rating, and your best opening with each colour. Every card has the same fields, so friends can compare theirs
+- **Activity** A GitHub-style calendar of the days you played, and games per day, week or month split by bullet, blitz and rapid
+- **Losing streaks** Whether losing three in a row makes your next game worse
 - **When to play** Your week hour by hour, coloured by how much you play or how often you win, in your own time zone
-- **Openings** Which openings win, which cost you, and how each one trends month to month
-- **Opponents** How often you win, draw and lose against lower, similar and higher-rated players, and the players you've faced most
-- **Sessions** How many games in one sitting gains or loses rating
-- **Game review** Replay any game with time spent per move, then run Stockfish: every move gets a badge on the board (best, excellent, good, inaccuracy, mistake, blunder), mistakes show the better move as an arrow, and a scoresheet, mistake list, accuracy summary and winning-chances graph sit alongside
+- **Openings** Which openings win, which cost you, and how each one changes month to month
+- **Opponents** How you do against lower, similar and higher rated players, and the people you've faced most
+- **Sessions** How many games in one sitting gains or loses you rating
+- **Game review** Replay any game with the time spent on each move, then run Stockfish on it. Each move gets a badge on the board (best, excellent, good, inaccuracy, mistake, blunder), mistakes show the better move as an arrow, and you get a scoresheet, a list of your mistakes, an accuracy summary and a winning-chances graph
 
-## Multi-User
+## Any player, any time
 
-Enter any chess.com username. ChessLens downloads every public game in the background, so the page can be refreshed or closed and the work carries on. The username lives in the URL (`?user=hikaru`), so links can be shared and refreshes keep the right player. Returning players are updated automatically when their data is more than 12 hours old, and anyone can check for new games from the sidebar.
+Anyone can enter any chess.com username. ChessLens downloads all of that player's public games in the background, so closing or refreshing the page doesn't stop the download. The username is part of the link (`?user=hikaru`), so a link opens the same player for whoever clicks it.
 
-Data is stored in MotherDuck in production, so players and Stockfish analyses survive app restarts and redeploys. Locally it's a DuckDB file.
+When a player comes back and their data is more than 12 hours old, ChessLens fetches their new games while still showing the stored ones. Anyone can also press "Check for new games" in the sidebar.
 
-## Sample Findings (from 1,379 games)
+In production the data lives in MotherDuck, so players and Stockfish analyses survive restarts and redeploys. Locally it is a single DuckDB file.
+
+## Sample findings (from 1,379 of my games)
 
 - **Night chess is bad.** Monday night blitz: 14.3% win rate. Tuesday night blitz: 20%. Close the laptop after midnight.
-- **Scotch Game is improving.** Rapid win rate went from 44% in January to 61% in March.
-- **18% of bullet games lost on time.** Nearly one in five.
-- **14-game win streak.** Had no idea until I ran the query.
-- **51.5% as white, 48.8% as black.** Small gap, consistent with first-move advantage.
+- **The Scotch Game is improving.** My rapid win rate with it went from 44% in January to 61% in March.
+- **18% of my bullet games were lost on time.** Nearly one in five.
+- **A 14-game win streak.** I had no idea until I ran the query.
+- **51.5% wins as white, 48.8% as black.** A small gap, in line with the first-move advantage.
 
-## How It Works
+## How it works
+
+In plain terms: the app downloads a player's games from chess.com, cleans them into tables, computes the stats with SQL, and draws them. Stockfish only runs when someone asks to review a game.
 
 ```
 chess.com API --> Python (background job per player) --> raw_games
@@ -45,11 +51,13 @@ chess.com API --> Python (background job per player) --> raw_games
                      Refresh: on visit, when a player's data is over 12 hours old
 ```
 
-A player's first sync downloads every monthly archive. After that only the newest stored month and anything later is fetched, so games from the end of last month aren't missed when the calendar rolls over. dbt then builds silver for that player alone (`--vars '{"username": ...}'`). Gold models are views, so adding a player never rebuilds anyone else's stats. Every view filters by username before any window function runs, so a page only touches that player's rows however many players are stored.
+The first sync downloads every monthly archive. After that, only the newest stored month and anything later is fetched, which also catches games played at the end of last month. dbt then builds silver for that one player (`--vars '{"username": ...}'`). If a sync finds nothing new, dbt doesn't run at all.
 
-When a deploy changes any dbt model, the app notices on startup and rebuilds the models once, so the database never runs on outdated SQL.
+Gold models are views, so a new player never triggers a rebuild of anyone else's stats. Each view filters by username before any window function runs, so a page reads only that player's rows, however many players are stored.
 
-Updates are triggered by the players themselves. When someone opens the app and their data is more than 12 hours old, a background sync starts while the page keeps showing what is stored. Players who never come back cost nothing. The same pipeline is also wired into Dagster, with a daily schedule that refreshes every stored player. It runs locally on demand and is not deployed, because refreshing inactive players would spend database compute for nothing.
+When a deploy changes a dbt model, the app compares a hash of the model SQL on startup and rebuilds the models once, so the database never runs on outdated SQL.
+
+Players trigger their own updates by visiting, and players who never come back cost nothing. The same pipeline is also wired into Dagster with a daily schedule that refreshes every stored player. That job runs locally on demand and isn't deployed, because refreshing inactive players would spend database compute for no one.
 
 ![dbt Lineage](docs/dbt_lineage.png)
 
@@ -66,7 +74,7 @@ Updates are triggered by the players themselves. When someone opens the app and 
 | Dashboard      | Streamlit + Plotly   | 9 pages, custom light and dark theme, phone layout           |
 | Engine         | Stockfish            | One shared engine process over UCI, works on every OS        |
 
-## Data Model
+## Data model
 
 ![ERD](docs/erd.png)
 
@@ -136,7 +144,7 @@ cd dbt_chesslens && dbt build                   # run models and tests
 dagster dev -m orchestration.definitions        # Dagster UI, optional daily schedule
 ```
 
-## Project Structure
+## Project structure
 
 ```
 chesslens/
@@ -165,25 +173,25 @@ chesslens/
 └── requirements.txt
 ```
 
-## Key Design Decisions
+## Key design decisions
 
-**MotherDuck in production** - Streamlit Cloud's disk is wiped on every restart, which used to delete every player's data. MotherDuck is DuckDB as a service, so the same SQL and dbt adapter work with nothing to rewrite.
+**MotherDuck in production.** Streamlit Cloud wipes its disk on every restart, which used to delete every player's data. MotherDuck is hosted DuckDB, so the same SQL and the same dbt adapter work unchanged.
 
-**Background jobs, player in the URL** - A backfill can take minutes. Running it in a thread and polling means a refresh or dropped connection no longer loses the player or the work.
+**Background jobs and the player in the URL.** A first download can take minutes. It runs in a thread and the page polls its progress, so a refresh or a dropped connection loses neither the player nor the work.
 
-**Gold as views** - With many players, rebuilding every gold table for each new player doesn't scale and briefly breaks other readers. Views always reflect silver, and DuckDB pushes the username filter below the window functions.
+**Gold as views.** Rebuilding every gold table for each new player doesn't scale, and it briefly breaks the pages other players are reading. Views always reflect silver, and DuckDB pushes the username filter below the window functions, which I checked with `EXPLAIN`.
 
-**Time zones at read time** - "Night chess is bad" only means something in the player's own time zone, so bucketing by hour happens in the dashboard using the browser's time zone.
+**Time zones at read time.** "Night chess is bad" only means something in the player's own time zone. Hours are bucketed in the dashboard using the browser's time zone, not in the database.
 
-**On-demand Stockfish** - One engine process with a lock, capped at depth 16 or a quarter second per position, driven over plain UCI pipes so it runs the same on Windows, macOS and Linux. Results are cached per game for everyone.
+**Stockfish on demand.** One shared engine process behind a lock, capped at depth 16 or a quarter second per position. It talks to Stockfish over plain UCI pipes, so it runs the same on Windows, macOS and Linux. Each game is analysed once and the result is reused by everyone who opens it.
 
-**One card for everyone** - The year card only uses numbers every player has, so no slot ever sits empty or changes meaning between players. It is drawn with Pillow, which needs no system libraries on Streamlit Cloud.
+**One card layout for every player.** The year card only uses numbers that every player has, so a slot never sits empty or means something different from one player to the next. Pillow draws it, which needs no system libraries on Streamlit Cloud.
 
-**Facts, not predictions** - Every chart shows what happened in the player's own games. Comparisons only appear once there are enough games to mean something.
+**Only what happened.** Every chart describes the player's own past games; nothing is predicted. A comparison only appears once there are enough games behind it.
 
 ## Roadmap
 
-- **Fine-tuned chess coaching model** - Train on top player data to generate personalized recommendations
+- **Coach (in progress).** Ask questions about your own games in plain English, such as "do I lose more with black after midnight?". An agent answers by querying the gold models through guarded, read-only SQL tools.
 
 ## Credits
 
