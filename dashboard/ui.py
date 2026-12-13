@@ -1,6 +1,7 @@
 """Shared look and building blocks for every page."""
 import html
 import math
+import re
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -79,8 +80,87 @@ CSS = """
 """
 
 
+# Surface colours for the card look, one set per theme. Page backgrounds come from .streamlit/config.toml.
+PALETTES = {
+    "light": {"surface": "#FFFFFF", "border": "#E3E6DF", "ink": "#17202B", "muted": "#5D6762",
+              "pill": "#17202B", "pill-ink": "#FFFFFF", "sidebar": "#FFFFFF", "avatar": "#E3E6DE",
+              "shadow": "0 1px 2px rgba(23,32,43,.05), 0 8px 24px -18px rgba(23,32,43,.28)"},
+    "dark": {"surface": "#222A33", "border": "#323B46", "ink": "#E6E8E3", "muted": "#A3AAA6",
+             "pill": "#E6E8E3", "pill-ink": "#1A2027", "sidebar": "#1F262E", "avatar": "#2F3843",
+             "shadow": "0 1px 2px rgba(0,0,0,.3), 0 10px 28px -18px rgba(0,0,0,.7)"},
+}
+
+
+def _vars(palette: dict) -> str:
+    return "".join(f"--cl-{k}: {v};" for k, v in palette.items())
+
+
+def theme_vars() -> str:
+    """CSS variables for the current theme. Streamlit follows the computer's light or dark setting
+    unless the visitor picks one in the menu; st.context.theme reports which one is showing."""
+    try:
+        kind = st.context.theme.type
+    except Exception:
+        kind = None
+    if kind in PALETTES:
+        return f":root {{ {_vars(PALETTES[kind])} }}"
+    # Before the first report from the browser, follow the computer's setting
+    return (f":root {{ {_vars(PALETTES['light'])} }} "
+            f"@media (prefers-color-scheme: dark) {{ :root {{ {_vars(PALETTES['dark'])} }} }}")
+
+
+POLISH = """
+  /* Cards: metrics and charts sit on raised surfaces */
+  [data-testid="stMetric"] { background: var(--cl-surface) !important; border: 1px solid var(--cl-border) !important;
+    border-radius: 14px !important; padding: 18px 20px 14px !important; box-shadow: var(--cl-shadow) !important; }
+  [data-testid="stMetricValue"] { font-weight: 700 !important; letter-spacing: -0.03em !important; }
+  [data-testid="stMetricLabel"] p { color: var(--cl-muted) !important; font-weight: 500 !important; }
+  [data-testid="stMetric"] svg { background: transparent !important; }
+  [data-testid="stMetric"] svg rect.background { fill: transparent !important; }
+  [data-testid="stPlotlyChart"] { background: var(--cl-surface); border: 1px solid var(--cl-border);
+    border-radius: 14px; padding: 12px 8px 12px; box-shadow: var(--cl-shadow); }
+  .cl-strip { border-radius: 999px !important; }
+  /* One control style: the selected menu item and option are dark pills (light pills in dark mode) */
+  [data-testid="stTopNavLink"] { border-radius: 999px !important; padding: 6px 14px !important; }
+  [data-testid="stTopNavLink"][aria-current="page"] { background: var(--cl-pill) !important; }
+  [data-testid="stTopNavLink"][aria-current="page"] * { color: var(--cl-pill-ink) !important; }
+  [data-testid="stButtonGroup"] button { border-radius: 999px !important; margin-right: 4px !important;
+    border: 1px solid var(--cl-border) !important; }
+  [data-testid="stButtonGroup"] button[kind$="Active"] { background: var(--cl-pill) !important;
+    border-color: var(--cl-pill) !important; }
+  [data-testid="stButtonGroup"] button[kind$="Active"] * { color: var(--cl-pill-ink) !important; }
+  button[data-testid^="stBaseButton-primary"] { border-radius: 12px !important; background: var(--cl-pill) !important;
+    border-color: var(--cl-pill) !important; }
+  button[data-testid^="stBaseButton-primary"] * { color: var(--cl-pill-ink) !important; }
+  [data-testid="stTextInputRootElement"] { border-radius: 12px !important; background: var(--cl-surface) !important;
+    border: 1px solid var(--cl-border) !important; }
+  [data-testid="stTextInputRootElement"] input { background: var(--cl-surface) !important; }
+  /* Sidebar */
+  [data-testid="stSidebar"] { background: var(--cl-sidebar) !important; border-right: 1px solid var(--cl-border); }
+  [data-testid="stSidebar"] button[data-testid^="stBaseButton-secondary"] { border-radius: 999px !important;
+    background: var(--cl-surface) !important; border: 1px solid var(--cl-border) !important; }
+  .cl-user { display: flex; align-items: center; gap: 10px; margin: 1.1rem 0 0.2rem 0; }
+  .cl-avatar { flex: none; width: 38px; height: 38px; border-radius: 50%; background: var(--cl-avatar);
+    display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.85rem;
+    letter-spacing: 0.02em; color: var(--cl-ink); }
+  .cl-user b { font-weight: 600; font-size: 1.02rem; word-break: break-all; color: var(--cl-ink); }
+  /* Welcome screen card */
+  .cl-sample { display: flex; justify-content: center; padding: 2.5rem 0 1rem 0; }
+  .cl-sample img { width: min(100%, 380px); border-radius: 16px; box-shadow: var(--cl-shadow), 0 30px 60px -34px rgba(0,0,0,.5);
+    transform: rotate(2.5deg); animation: cl-float 6s ease-in-out infinite; }
+  @keyframes cl-float { 50% { transform: rotate(2.5deg) translateY(-8px); } }
+  @media (prefers-reduced-motion: reduce) { .cl-sample img { animation: none; } }
+"""
+
+
 def inject_css():
-    st.html(CSS)
+    st.html(CSS.replace("</style>", f"{theme_vars()}\n{POLISH}</style>"))
+
+
+def initials(username: str) -> str:
+    """'maxime-ana' -> 'MA', 'hikaru' -> 'HI'."""
+    parts = [p for p in re.split(r"[-_]", username) if p]
+    return (parts[0][0] + parts[1][0] if len(parts) > 1 else username[:2]).upper()
 
 
 def scroll_to_end(key: str):

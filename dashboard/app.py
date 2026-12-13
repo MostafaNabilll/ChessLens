@@ -1,3 +1,4 @@
+import base64
 import os
 import sys
 from pathlib import Path
@@ -25,7 +26,7 @@ def load_secrets_into_env():
 
 load_secrets_into_env()
 
-from chesslens import ingest, pipeline  # noqa: E402
+from chesslens import card, card_render, ingest, pipeline  # noqa: E402
 import data  # noqa: E402
 import ui  # noqa: E402
 
@@ -72,35 +73,57 @@ def current_player():
 
 # ---------------------------------------------------------------- screens
 
+@st.cache_data(ttl=6 * 3600, show_spinner=False)
+def sample_card(username: str, day: str) -> bytes | None:
+    """The sample player's year card for the welcome screen. Refreshed a few times a day."""
+    try:
+        games = data.games(username, f"sample-{day}").copy()
+        if games.empty:
+            return None
+        games["when"] = pd.to_datetime(games["end_at"], utc=True).dt.tz_convert("Europe/Paris").dt.tz_localize(None)
+        stats = card.card_stats(games, pd.Timestamp(day))
+        return card_render.render(stats, username) if stats else None
+    except Exception:
+        return None
+
+
 def landing():
-    st.markdown('<p class="cl-hero">Find out what your chess.com games say about how you play.</p>',
-                unsafe_allow_html=True)
-    ui.note("ChessLens downloads every public game for a username and shows when you play best, "
-            "whether losing streaks get to you, which openings work, and where each game turned.")
-    st.write("")
-    with st.form("player_form", border=False):
-        c1, c2 = st.columns([3, 1], vertical_alignment="bottom")
-        name = c1.text_input("Chess.com username", placeholder="e.g. hikaru")
-        submitted = c2.form_submit_button("Analyze games", type="primary", width="stretch")
-    if submitted:
-        username = ingest.normalize(name)
-        if not ingest.is_valid_username(username):
-            st.error("Usernames are 3 to 25 letters, numbers, dashes or underscores.")
-        else:
-            try:
-                exists = ingest.player_exists(username)
-            except Exception:
-                st.error("chess.com isn't responding right now. Try again in a minute.")
-                return
-            if not exists:
-                st.error(f"chess.com has no player called {username}. Check the spelling.")
+    left, right = st.columns([1.15, 0.85], gap="large")
+    with left:
+        st.markdown('<p class="cl-hero">Find out what your chess.com games say about how you play.</p>',
+                    unsafe_allow_html=True)
+        ui.note("ChessLens downloads every public game for a username and shows when you play best, "
+                "whether losing streaks get to you, which openings work, and where each game turned.")
+        st.write("")
+        with st.form("player_form", border=False):
+            c1, c2 = st.columns([3, 1.3], vertical_alignment="bottom")
+            name = c1.text_input("Chess.com username", placeholder="e.g. hikaru")
+            submitted = c2.form_submit_button("Analyze games", type="primary", width="stretch")
+        if submitted:
+            username = ingest.normalize(name)
+            if not ingest.is_valid_username(username):
+                st.error("Usernames are 3 to 25 letters, numbers, dashes or underscores.")
             else:
-                set_player(username)
-                st.rerun()
-    st.write("")
-    if st.button(f"Or look at a sample player ({SAMPLE_PLAYER})", type="tertiary"):
-        set_player(SAMPLE_PLAYER)
-        st.rerun()
+                try:
+                    exists = ingest.player_exists(username)
+                except Exception:
+                    st.error("chess.com isn't responding right now. Try again in a minute.")
+                    return
+                if not exists:
+                    st.error(f"chess.com has no player called {username}. Check the spelling.")
+                else:
+                    set_player(username)
+                    st.rerun()
+        st.write("")
+        if st.button(f"Or look at a sample player ({SAMPLE_PLAYER})", type="tertiary"):
+            set_player(SAMPLE_PLAYER)
+            st.rerun()
+    with right:
+        png = sample_card(SAMPLE_PLAYER, str(pd.Timestamp.now().date()))
+        if png:
+            b64 = base64.b64encode(png).decode()
+            st.html(f'<div class="cl-sample"><img src="data:image/png;base64,{b64}" '
+                    f'alt="Sample year card for {ui.esc(SAMPLE_PLAYER)}"></div>')
 
 
 def progress_screen(username):
@@ -169,7 +192,8 @@ def humanize_age(ts) -> str:
 def sidebar(username, status):
     sb = st.sidebar
     sb.markdown('<p class="cl-wordmark">ChessLens</p>', unsafe_allow_html=True)
-    sb.markdown(f'<p class="cl-player">{ui.esc(username)}</p>', unsafe_allow_html=True)
+    sb.html(f'<div class="cl-user"><span class="cl-avatar">{ui.esc(ui.initials(username))}</span>'
+            f'<b>{ui.esc(username)}</b></div>')
     sb.caption(f"{status['games']:,} games, updated {humanize_age(status['synced_at'])}")
     if status.get("capped"):
         sb.caption("This player has a very long history, so only their most recent games are loaded.")
