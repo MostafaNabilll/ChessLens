@@ -39,13 +39,14 @@ ui.inject_css()
 
 
 @st.cache_resource
-def prepare_database():
+def prepare_database(models_hash: str):
+    """Runs once per process and again whenever a deploy changes a model, even without a restart."""
     ingest.ensure_tables()
     pipeline.ensure_models()
     return True
 
 
-prepare_database()
+prepare_database(pipeline.models_hash())
 
 
 # ---------------------------------------------------------------- who are we looking at

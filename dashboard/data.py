@@ -2,7 +2,7 @@
 import pandas as pd
 import streamlit as st
 
-from chesslens import db
+from chesslens import db, pipeline
 
 TTL = 1800
 
@@ -53,4 +53,5 @@ def status(username: str) -> dict:
 
 def version(username: str) -> str:
     s = st.session_state.get("player_status") or status(username)
-    return f"{s['games']}-{s['synced_at']}"
+    # The models hash makes cached tables expire when a deploy changes a model's columns
+    return f"{s['games']}-{s['synced_at']}-{pipeline.models_hash()}"
