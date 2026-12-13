@@ -34,11 +34,15 @@ else:
     worst = solid.loc[solid["rating"].idxmin()]
     if best["rating"] - worst["rating"] < 3:
         headline = "Session length doesn't change your results much."
-    elif best["rating"] >= 1:
-        headline = f"Your sweet spot is {best['length']} games. Those sessions gain you {ui.signed(best['rating'])} rating on average."
+    elif round(best["rating"]) >= 1:
+        headline = (f"Your sweet spot is {best['length']} games. "
+                    f"Those sessions gain you {ui.signed(best['rating'])} rating on average.")
+    elif round(best["rating"]) <= -1:
+        headline = (f"Every session length loses rating on average. "
+                    f"Sessions of {best['length']} games lose the least, at {ui.signed(best['rating'])}.")
     else:
-        headline = f"Stop after {best['length']} games. Longer sessions cost you more rating."
-    detail = (f"{worst['length']}-game sessions are your worst, at {ui.signed(worst['rating'])}. "
+        headline = f"Sessions of {best['length']} games are your best, with no rating change on average."
+    detail = (f"Sessions of {worst['length']} games are your worst, at {ui.signed(worst['rating'])}. "
               f"Based on {ui.plural(int(by['sessions'].sum()), 'session')} of {choice}.")
     ui.answer(question, headline, detail)
 

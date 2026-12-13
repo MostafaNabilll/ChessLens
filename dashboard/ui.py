@@ -12,7 +12,7 @@ DRAW = "#9AA096"
 NEUTRAL = "#B9BEB5"
 GRID = "rgba(128,128,128,0.16)"
 SERIES = ["#4E7F59", "#3E5C76", "#B08A3E", "#6E5B8C", "#5E8C8A", "#8A6E5B"]  # no red: red means losing
-TIME_CLASS_ORDER = ["bullet", "blitz", "rapid", "daily"]
+TIME_CLASS_ORDER = ["rapid", "blitz", "bullet", "daily"]
 TC_COLORS = {"bullet": "#B08A3E", "blitz": "#3E5C76", "rapid": "#4E7F59", "daily": "#6E5B8C"}
 # GitHub-style activity levels: empty, then four shades of board green. Translucent, so they work in dark mode.
 LEVEL_COLORS = ["rgba(128,128,128,0.14)", "rgba(78,127,89,0.32)", "rgba(78,127,89,0.55)",
@@ -51,6 +51,12 @@ CSS = """
   [class*="st-key-mistake-"] { flex-wrap: nowrap !important; }
   [class*="st-key-mistake-"] > div:first-child { flex: 1 1 auto; min-width: 0; }
   .st-key-board-nav { margin-top: 0.5rem; }
+  /* Metric labels and notes wrap instead of being cut off with "..." on narrow cards */
+  [data-testid="stMetricLabel"] *, [data-testid="stMetricDelta"] * { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
+  [data-testid="stMetricDelta"] { height: auto !important; }
+  /* Metric cards in a row all take the height of the tallest one */
+  [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"]:has(> [data-testid="stMetric"]) { flex: 1 1 auto; }
+  [data-testid="stColumn"] [data-testid="stMetric"] { height: 100%; box-sizing: border-box; }
   @media (max-width: 640px) {
     .block-container { padding-left: 1rem; padding-right: 1rem; padding-top: 3.5rem; }
     .stMarkdown p.cl-answer { font-size: 1.45rem !important; }
@@ -58,9 +64,9 @@ CSS = """
     .stMarkdown p.cl-section { margin-top: 1.5rem; }
     /* Metric cards two per row instead of one per row */
     [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] [data-testid="stMetric"]) {
-      flex-direction: row !important; flex-wrap: wrap !important; gap: 0.5rem !important; }
+      display: grid !important; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 0.5rem !important; }
     [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] [data-testid="stMetric"]) > [data-testid="stColumn"] {
-      flex: 1 1 calc(50% - 0.5rem) !important; min-width: calc(50% - 0.5rem) !important; width: auto !important; }
+      min-width: 0 !important; width: auto !important; }
     [data-testid="stMetric"] { padding: 0.65rem 0.75rem; }
     [data-testid="stMetricValue"] { font-size: 1.35rem !important; }
     [data-testid="stMetricLabel"] p { font-size: 0.8rem !important; }
@@ -113,16 +119,42 @@ def note(text: str):
     st.markdown(f'<p class="cl-note">{esc(text)}</p>', unsafe_allow_html=True)
 
 
+def split_pct(values) -> list[int]:
+    """Whole percentages that always add up to 100 (largest remainder), so 52 / 4 / 45 can't happen."""
+    values = [max(float(v), 0.0) for v in values]
+    total = sum(values)
+    if total == 0:
+        return [0] * len(values)
+    exact = [100 * v / total for v in values]
+    floors = [math.floor(x) for x in exact]
+    by_remainder = sorted(range(len(values)), key=lambda i: exact[i] - floors[i], reverse=True)
+    for i in by_remainder[: 100 - sum(floors)]:
+        floors[i] += 1
+    return floors
+
+
+def wdl_pct(wins: float, draws: float, losses: float) -> tuple[int, int, int]:
+    """Win, draw and loss percentages that always add up to 100. Wins and losses round the same
+    way as pct() everywhere else, and draws take the rest, so the win rate matches the headline."""
+    total = (wins + draws + losses) or 1
+    half_up = lambda x: math.floor(100 * x / total + 0.5)  # noqa: E731
+    w, l = half_up(wins), half_up(losses)
+    d = 100 - w - l
+    if d < 0:  # no draws and both halves rounded up
+        l, d = l + d, 0
+    return w, d, l
+
+
 def result_strip(wins: float, draws: float, losses: float, label: str = ""):
     """A win/draw/loss bar, like the tally at the bottom of a scoresheet."""
-    total = wins + draws + losses or 1
-    w, d, l = (100 * x / total for x in (wins, draws, losses))
+    w, d, l = wdl_pct(wins, draws, losses)
+    label_line = f'<div class="cl-strip-legend" style="margin-bottom:0">{label}</div>' if label else ""
     st.markdown(
-        f'<div class="cl-strip" role="img" aria-label="{w:.0f}% wins, {d:.0f}% draws, {l:.0f}% losses">'
+        f'<div class="cl-strip" role="img" aria-label="{w}% wins, {d}% draws, {l}% losses">'
         f'<span style="width:{w}%;background:{WIN}"></span>'
         f'<span style="width:{d}%;background:{DRAW}"></span>'
         f'<span style="width:{l}%;background:{LOSS}"></span></div>'
-        f'<div class="cl-strip-legend">{label}{w:.0f}% won, {d:.0f}% drawn, {l:.0f}% lost</div>',
+        f'{label_line}<div class="cl-strip-legend">{w}% won, {d}% drawn, {l}% lost</div>',
         unsafe_allow_html=True,
     )
 
@@ -150,7 +182,7 @@ def order_time_classes(values) -> list:
 
 
 def time_class_picker(options, key: str, default=None, allow_all=False):
-    """Segmented control for bullet / blitz / rapid / daily."""
+    """Segmented control for rapid / blitz / bullet / daily."""
     options = order_time_classes(options)
     if allow_all:
         options = ["all"] + options

@@ -26,10 +26,10 @@ else:
     n, t = normal.mean(), tilted.mean()
     if t <= n - 0.05:
         headline = f"Yes. After three losses in a row, your win rate drops from {ui.pct(n)} to {ui.pct(t)}."
-        detail = "That's a good moment to take a break instead of queueing another game."
+        detail = "Three losses in a row is a good moment to take a break."
     elif t >= n + 0.05:
         headline = f"No. You actually win more after three losses in a row: {ui.pct(t)}, against {ui.pct(n)} normally."
-        detail = "Losing streaks seem to sharpen your focus rather than rattle you."
+        detail = "A losing streak doesn't seem to hurt the games that follow it."
     else:
         headline = f"Not really. After three losses in a row you still win {ui.pct(t)}, close to your usual {ui.pct(n)}."
         detail = "Losing streaks don't seem to change how you play."

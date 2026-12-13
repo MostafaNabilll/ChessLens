@@ -45,7 +45,7 @@ c[0].metric("Games per week", f"{len(games) / weeks:.0f}", help="Average since y
 c[1].metric("Games per month", f"{len(games) / months:.0f}", help="Average since your first game", border=True)
 c[2].metric("Most in one day", f"{per_day.max():,}", delta=f"{busiest:%d %b %Y}",
             delta_color="off", delta_arrow="off", border=True)
-c[3].metric("Longest run of days", ui.plural(longest_daily_streak(games["day"]), "day"),
+c[3].metric("Longest run", ui.plural(longest_daily_streak(games["day"]), "day"),
             help="Days in a row with at least one game", border=True)
 
 # ---------------------------------------------------------------- GitHub-style calendar
@@ -167,7 +167,8 @@ with left:
     fig = go.Figure(go.Bar(
         y=[t.title() for t in by_tc.index], x=by_tc["games"], orientation="h",
         marker_color=[ui.TC_COLORS.get(t, ui.NEUTRAL) for t in by_tc.index],
-        text=[f"{g:,}  ({g / len(games):.0%})" for g in by_tc["games"]], textposition="outside", cliponaxis=False,
+        text=[f"{g:,}  ({p}%)" for g, p in zip(by_tc["games"], ui.split_pct(by_tc["games"]))],
+        textposition="outside", cliponaxis=False,
         hovertemplate="%{y}: %{x} games<extra></extra>",
     ))
     ui.style(fig, height=60 + 44 * len(by_tc))
