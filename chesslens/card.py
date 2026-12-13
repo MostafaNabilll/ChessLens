@@ -1,8 +1,8 @@
 """Numbers for the shareable year card.
 
 Every card shows the same fields, and each one exists for any player with enough games:
-piece and nickname, games played, days played, peak rating, best opening with white
-and with black, plus a calendar of the period.
+piece and nickname, games played, days played, peak rating, most played opening
+with white and with black, plus a calendar of the period.
 """
 from dataclasses import dataclass, field
 
@@ -15,8 +15,6 @@ OPENING_ENDS = {"Defense", "Defence", "Game", "Gambit", "Opening", "Attack", "Sy
 POSSESSIVES = {"Queens": "Queen's", "Kings": "King's", "Birds": "Bird's", "Owens": "Owen's",
                "Alekhines": "Alekhine's", "Philidors": "Philidor's", "Petrovs": "Petrov's"}
 WEEKS = 53
-MIN_OPENING_GAMES = 5  # an opening needs this many games with a colour to count as "best"
-MIN_OPENING_SHARE = 0.05  # ...and at least this share of that colour's games, so a side line never wins
 
 
 @dataclass
@@ -27,10 +25,10 @@ class Period:
 
 
 @dataclass
-class BestOpening:
+class TopOpening:
     name: str | None  # None when the player has no games with this colour
     games: int
-    win_rate: float | None  # None when no opening has MIN_OPENING_GAMES games: then it is the most played one
+    win_rate: float | None
 
 
 @dataclass
@@ -44,8 +42,8 @@ class CardStats:
     main_class: str
     main_share: float
     peak_rating: int | None
-    best_white: "BestOpening"
-    best_black: "BestOpening"
+    top_white: "TopOpening"
+    top_black: "TopOpening"
     calendar: list = field(default_factory=list)  # 7 x WEEKS cells, column by column: None outside the period, -1 not yet or before joining, else level 0-4
 
 
@@ -81,34 +79,15 @@ def nickname(games: pd.DataFrame, main_class: str, piece: str) -> str:
     return "Everyday"
 
 
-def wilson_lower(wins: float, games: float, z: float = 1.96) -> float:
-    """Lowest win rate we can be 95% sure of. Few games pull it down, so a lucky 3 out of 3
-    ranks below 600 wins out of 1,000."""
-    if games == 0:
-        return 0.0
-    p = wins / games
-    centre = p + z * z / (2 * games)
-    margin = z * ((p * (1 - p) + z * z / (4 * games)) / games) ** 0.5
-    return (centre - margin) / (1 + z * z / games)
-
-
-def best_opening(games: pd.DataFrame, color: str) -> BestOpening:
-    """The opening with this colour whose win rate is highest once sample size is accounted for
-    (Wilson lower bound), among openings played at least MIN_OPENING_GAMES times and
-    MIN_OPENING_SHARE of the games with that colour.
-    Without one, the most played opening with this colour."""
+def top_opening(games: pd.DataFrame, color: str) -> TopOpening:
+    """The opening played most often with this colour, and how often it was won."""
     g = games[(games["player_color"] == color) & games["opening_family"].notna()]
     if g.empty:
-        return BestOpening(None, 0, None)
+        return TopOpening(None, 0, None)
     by = (g.assign(opening=g["opening_family"].map(short_opening), won=g["result"].eq("win"))
-            .groupby("opening")["won"].agg(["size", "sum", "mean"]))
-    enough = by[by["size"] >= max(MIN_OPENING_GAMES, MIN_OPENING_SHARE * len(g))].copy()
-    if enough.empty:
-        top = by.sort_values("size", ascending=False).index[0]
-        return BestOpening(top, int(by.loc[top, "size"]), None)
-    enough["score"] = [wilson_lower(w, n) for w, n in zip(enough["sum"], enough["size"])]
-    top = enough.sort_values(["score", "size"], ascending=False).index[0]
-    return BestOpening(top, int(enough.loc[top, "size"]), float(enough.loc[top, "mean"]))
+            .groupby("opening")["won"].agg(["size", "mean"]))
+    top = by.sort_values(["size", "mean"], ascending=False).index[0]
+    return TopOpening(top, int(by.loc[top, "size"]), float(by.loc[top, "mean"]))
 
 
 def calendar(per_day: pd.Series, period: Period, first_day: pd.Timestamp, today: pd.Timestamp) -> list:
@@ -163,7 +142,7 @@ def card_stats(games: pd.DataFrame, today: pd.Timestamp) -> CardStats | None:
         main_class=main_class,
         main_share=float(shares.max()),
         peak_rating=int(ratings.max()) if len(ratings) else None,
-        best_white=best_opening(g, "white"),
-        best_black=best_opening(g, "black"),
+        top_white=top_opening(g, "white"),
+        top_black=top_opening(g, "black"),
         calendar=calendar(per_day, period, first_day, today),
     )

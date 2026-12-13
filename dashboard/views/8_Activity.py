@@ -167,7 +167,8 @@ with left:
     fig = go.Figure(go.Bar(
         y=[t.title() for t in by_tc.index], x=by_tc["games"], orientation="h",
         marker_color=[ui.TC_COLORS.get(t, ui.NEUTRAL) for t in by_tc.index],
-        text=[f"{g:,}  ({g / len(games):.0%})" for g in by_tc["games"]], textposition="outside", cliponaxis=False,
+        text=[f"{g:,}  ({p}%)" for g, p in zip(by_tc["games"], ui.split_pct(by_tc["games"]))],
+        textposition="outside", cliponaxis=False,
         hovertemplate="%{y}: %{x} games<extra></extra>",
     ))
     ui.style(fig, height=60 + 44 * len(by_tc))

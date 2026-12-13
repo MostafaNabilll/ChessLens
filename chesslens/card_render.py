@@ -1,4 +1,5 @@
 """Draws the year card as a 1080x1350 PNG with Pillow (no system libraries needed)."""
+import math
 from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
@@ -89,18 +90,14 @@ def render(s: CardStats, username: str) -> bytes:
         d.text((x + 36, 809 - 34), label, font=fitted(d, label, 600, 30, w - 72, 22), fill=fg, anchor="ld")
         d.text((x + 33, 809 - 34 - 44), value, font=fitted(d, value, 800, 128, w - 72, 56), fill=fg, anchor="ls")
 
-    # best opening with each colour
+    # most played opening with each colour
     d.rectangle([0, 810, W - 1, 944], fill=c["light"])
     d.rectangle([537, 810, 539, 944], fill=c["ink"])
-    for x, color, best in ((0, "white", s.best_white), (540, "black", s.best_black)):
-        label = f"{'Best' if best.win_rate is not None else 'Most played'} opening with {color}"
-        if best.name is None:
-            name, detail = "No games yet", ""
-        elif best.win_rate is None:
-            name, detail = best.name, f"played {best.games:,} {'time' if best.games == 1 else 'times'}"
-        else:
-            name, detail = best.name, f"{best.win_rate * 100:.0f}% won in {best.games:,} games"
-        d.text((x + 36, 830), label, font=font(600, 22), fill=c["muted"], anchor="lt")
+    for x, color, top in ((0, "white", s.top_white), (540, "black", s.top_black)):
+        name = top.name or "No games yet"
+        detail = f"played {top.games:,} {'time' if top.games == 1 else 'times'}, {math.floor(top.win_rate * 100 + 0.5)}% won" \
+            if top.name else ""
+        d.text((x + 36, 830), f"Most played with {color}", font=font(600, 22), fill=c["muted"], anchor="lt")
         d.text((x + 36, 860), name, font=fitted(d, name, 800, 34, 540 - 72, 20), fill=c["ink"], anchor="lt")
         if detail:
             d.text((x + 36, 904), detail, font=font(700, 22), fill=c["accent"], anchor="lt")

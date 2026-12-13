@@ -13,7 +13,7 @@ ChessLens shows the patterns in your chess.com games that chess.com doesn't. Typ
 Chess.com gives you a win rate and a rating graph. ChessLens answers the questions behind them. Every page opens with the answer in one plain sentence, followed by the chart that backs it up.
 
 - **Overview** Current and peak rating per time control, wins, draws and losses, rating over time, streaks, results with white and with black, and how often you lose on time
-- **My card** A shareable image of your year in chess. Your piece comes from the time control you play most and your nickname from the hours you play. It also shows games, days played, peak rating, and your best opening with each colour. Every card has the same fields, so friends can compare theirs
+- **My card** A shareable image of your year in chess. Your piece comes from the time control you play most and your nickname from the hours you play. It also shows games, days played, peak rating, and your most played opening with each colour. Every card has the same fields, so friends can compare theirs
 - **Activity** A GitHub-style calendar of the days you played, and games per day, week or month split by bullet, blitz and rapid
 - **Losing streaks** Whether losing three in a row makes your next game worse
 - **When to play** Your week hour by hour, coloured by how much you play or how often you win, in your own time zone

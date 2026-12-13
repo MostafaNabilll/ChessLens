@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from chesslens.card import MIN_GAMES, best_opening, card_stats, period_for, short_opening
+from chesslens.card import MIN_GAMES, card_stats, top_opening, period_for, short_opening
 from chesslens.card_render import render
 
 TODAY = pd.Timestamp("2026-12-12")
@@ -39,7 +39,7 @@ def test_typical_blitz_player():
     s = card_stats(make_games(1200, hours=range(18, 24)), TODAY)
     assert (s.piece, s.nickname) == ("Bishop", "Prime-time")
     assert s.days_played <= s.days_possible
-    assert s.best_white.name and s.best_black.name
+    assert s.top_white.name and s.top_black.name
     check_renders(s)
 
 
@@ -88,33 +88,23 @@ def test_period_switches_outside_december_and_january():
     assert period_for(pd.Timestamp("2026-06-01")).label == "My last 12 months in chess"
 
 
-def test_best_opening_needs_enough_games():
+def test_top_opening_is_the_most_played():
     g = pd.DataFrame({
-        "player_color": ["white"] * 7,
-        "opening_family": ["Italian Game"] * 5 + ["French Defense"] * 2,
-        "result": ["win", "win", "win", "loss", "loss", "win", "win"],
+        "player_color": ["white"] * 1005,
+        "opening_family": ["Italian Game"] * 1000 + ["Kings Gambit"] * 5,
+        "result": ["win"] * 600 + ["loss"] * 400 + ["win"] * 5,
     })
-    best = best_opening(g, "white")
-    assert (best.name, best.games, best.win_rate) == ("Italian Game", 5, 0.6)  # French is 100% but only 2 games
+    top = top_opening(g, "white")
+    assert (top.name, top.games, top.win_rate) == ("Italian Game", 1000, 0.6)  # 5 out of 5 doesn't matter
 
 
-def test_best_opening_prefers_a_big_sample_over_a_lucky_small_one():
-    g = pd.DataFrame({
-        "player_color": ["white"] * 1060,
-        "opening_family": ["Italian Game"] * 1000 + ["Kings Gambit"] * 20 + ["London System"] * 40,
-        "result": ["win"] * 600 + ["loss"] * 400 + ["win"] * 20 + ["win"] * 30 + ["loss"] * 10,
-    })
-    best = best_opening(g, "white")
-    # The 20/20 and 30/40 lines are each under 5% of white games, so neither counts as "best"
-    assert (best.name, best.games) == ("Italian Game", 1000)
-
-
-def test_best_opening_falls_back_to_most_played():
-    g = pd.DataFrame({"player_color": ["black"] * 3, "opening_family": ["Caro Kann Defense"] * 2 + ["French Defense"],
-                      "result": ["loss", "loss", "win"]})
-    best = best_opening(g, "black")
-    assert (best.name, best.games, best.win_rate) == ("Caro-Kann Defense", 2, None)
-    assert best_opening(g, "white").name is None
+def test_top_opening_merges_variations_and_handles_no_games():
+    g = pd.DataFrame({"player_color": ["black"] * 3,
+                      "opening_family": ["Caro Kann Defense Advance", "Caro Kann Defense", "French Defense"],
+                      "result": ["loss", "win", "win"]})
+    top = top_opening(g, "black")
+    assert (top.name, top.games, top.win_rate) == ("Caro-Kann Defense", 2, 0.5)
+    assert top_opening(g, "white").name is None
 
 
 @pytest.mark.parametrize("family,expected", [

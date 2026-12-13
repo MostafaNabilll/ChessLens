@@ -42,7 +42,7 @@ for col, row in zip(cols, tc.itertuples()):
             delta_color="off", delta_arrow="off", border=True,
             chart_data=recent if len(recent) > 2 else None, chart_type="line",
         )
-        ui.result_strip(row.win_rate, row.draw_rate, row.loss_rate, label=f"{row.total_games:,} games: ")
+        ui.result_strip(row.win_rate, row.draw_rate, row.loss_rate, label=ui.plural(row.total_games, "game"))
 
 ui.section("Rating over time")
 choice = ui.time_class_picker(tc["time_class"], key="overview_tc",
