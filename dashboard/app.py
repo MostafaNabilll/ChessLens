@@ -215,6 +215,8 @@ def user_menu(username, status):
             else:
                 if job and job.state == "error":
                     st.caption("The last update failed. Your existing games are still here.")
+                    if job.error:
+                        st.caption(f"Reason: {job.error[:300]}")
                 recent = status["synced_at"] is not None and \
                     (pd.Timestamp.now() - status["synced_at"]).total_seconds() < MANUAL_REFRESH_MINUTES * 60
                 if st.button("Check for new games", width="stretch", disabled=recent,

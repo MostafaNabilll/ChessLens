@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import traceback
 import time
 from dataclasses import dataclass, field
 
@@ -79,6 +80,7 @@ def _run(job: Job) -> None:
     except ingest.PlayerNotFound:
         job.state, job.error = "error", f"chess.com has no player called {job.username}."
     except Exception as exc:  # surfaced to the page, which offers a retry
+        traceback.print_exc()  # shows up in the Streamlit Cloud logs
         job.state, job.error = "error", str(exc)[-2000:]
     job.updated = time.time()
 
