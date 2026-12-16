@@ -53,3 +53,17 @@ def test_small_account_is_not_capped(ingest, monkeypatch):
     ingest.sync("small")
     assert fetched == ["2026/02", "2026/01"]
     assert not ingest.was_capped("small")
+
+
+
+def test_player_saved_before_cap_column_syncs(ingest, tmp_path, monkeypatch):
+    """A players row from before the capped column existed has NULL there; a later sync must not crash on it."""
+    import duckdb
+    con = duckdb.connect(str(tmp_path / "chesslens.duckdb"))
+    con.execute("CREATE TABLE players (username TEXT, latest_archive TEXT, last_synced_at TIMESTAMP)")
+    con.execute("INSERT INTO players VALUES ('big', '2026/02', now())")
+    con.close()
+    fetched = fake_api(ingest, monkeypatch, months=[1, 2, 3])
+    ingest.sync("big")
+    assert fetched == ["2026/02", "2026/03"]
+    assert ingest.was_capped("big") is False

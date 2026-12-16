@@ -181,7 +181,8 @@ def _save_player(username: str, newest_archive, capped: bool) -> None:
 
 def was_capped(username: str) -> bool:
     c = db.query("SELECT bool_or(capped) AS c FROM players WHERE username = ?", [username])["c"].iloc[0]
-    return bool(c) if c is not None and c == c else False  # c == c is False for NaN
+    # Players stored before the cap existed have NULL here, which pandas returns as pd.NA
+    return False if pd.isna(c) else bool(c)
 
 
 def sync(username: str, progress=None) -> int:
